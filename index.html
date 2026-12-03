@@ -2179,7 +2179,7 @@
 
   const SLATE_DEFAULTS = {
     prod: '', director: '', scene: '1', shot: '', take: 1, cam: 'A', fps: '24',
-    intExt: '', dayNight: '', mos: false, autoTake: true, offsetMs: 0, seq: 0,
+    intExt: '', dayNight: '', mos: false, autoTake: false, offsetMs: 0, seq: 0,
     rolls: {}, ops: {},  // per camera: its roll, its operator
   };
   // With server.py, these are shared by every device (one take count for the
@@ -2349,7 +2349,7 @@
       if (document.activeElement !== el) el.value = slate[key];
     });
     $('sMos').checked = !!slate.mos;
-    $('sAutoTake').checked = slate.autoTake !== false;
+    $('sAutoTake').checked = slate.autoTake === true;
     document.title = `Take Log — ${productionName()}`;
     // While a take's code plays, the slate keeps showing that take: the next
     // one appears only once it's slated.
@@ -2965,12 +2965,12 @@
     };
     requestAnimationFrame(step);
 
-    // Move on to the next take, unless Advance take is off or other cameras
+    // Move on to the next take if Advance take is on, unless other cameras
     // of the set still need slating for this take. After the last camera of
     // a set, the slate goes back to camera A for the next take.
     function afterCode(){
       heldSlate = null;
-      if (s.autoTake === false || !endsTake(s.cam)) {
+      if (s.autoTake !== true || !endsTake(s.cam)) {
         // the take stays as it is
       } else if (!SHARED) setSlate('take', s.take + 1);
       // Shared: show the next take now; the host's count follows (and wins).
