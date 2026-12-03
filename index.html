@@ -2648,10 +2648,10 @@
     if (!document.hidden && slateOpen && audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
   });
 
-  // Timestamp mode (the default) is the plain marker; slate mode adds the film
-  // slate. The host decides: with server.py every device follows the host's
+  // Slate mode (the default) adds the film slate; timestamp mode is the plain
+  // marker. The host decides: with server.py every device follows the host's
   // choice; opened as a file, this tab is the host and remembers it.
-  let slateMode = SHARED ? false : !!store.get('ts.slateMode', false);
+  let slateMode = SHARED ? true : !!store.get('ts.slateMode', true);
   // Also the host's: lock the shared slate so only the host changes it, and
   // how many cameras (A, B, ...) are slated for each take.
   let slateLocked = false;
@@ -3194,7 +3194,7 @@
     $('me').hidden = true;
     loadLocal();
     slate = loadSlate();
-    slateMode = !!store.get('ts.slateMode', false);
+    slateMode = !!store.get('ts.slateMode', true);
     cams = Math.max(1, Math.min(8, Number(store.get('ts.cams', 1)) || 1));
     applyPermissions();
   }
