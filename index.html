@@ -1,0 +1,3208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Take Log — Heliograph</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;500;600;700&display=swap');
+
+  /* Clock font. Not on Google Fonts: an installed copy wins, else Fontsource's build. */
+  @font-face{
+    font-family: 'Maple Mono';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: local('Maple Mono Medium'), local('MapleMono-Medium'),
+         url('https://cdn.jsdelivr.net/npm/@fontsource/maple-mono@5.2.6/files/maple-mono-latin-500-normal.woff2') format('woff2');
+  }
+
+  :root{
+    --bg: #121118;
+    --panel: #312e42;
+    --panel-2: #242130;
+    --hairline: #413d57;
+    --hairline-hover: #26cad9;
+    --accent-frame: #5c26d9;
+    --text: #e8e7ee;
+    --text-dim: #afabc4;
+    --accent-mark: #f4d03f;
+    --accent-reset: #d94426;
+    --accent-tc: #d987c0;
+    --accent-focus: #5c26d9;
+    --accent-export: #26cad9;
+    --clock-color: #26cad9;
+    /* Checkboxes as in the Resolve utilities (chalette_resolve.py): a surface
+       box with an overlay edge, filled pink when checked. */
+    --check: #d987c0;
+    --check-edge: #7e78a1;
+    /* QR: a yellow fill with crust on it (Chalette's ~11:1 pairing). Accents
+       are too light to be the dark part of a QR, so the color goes behind it. */
+    --qr-bg: #f4d03f;
+    --qr-ink: #121118;
+    --qr-eye: #121118;
+  }
+
+  :root[data-theme="crescent"]{
+    --bg: #0A0A0A;
+    --panel: #0d2338;
+    --panel-2: #032642;
+    --hairline: #1f3a4d;
+    --hairline-hover: #35566d;
+    --accent-frame: #1f3a4d;
+    --text: #F7F3E8;
+    --text-dim: #5C7A8A;
+    --accent-mark: #FDEE00;
+    --accent-reset: #E8572B;
+    --accent-tc: #E8572B;
+    --accent-focus: #5C7A8A;
+    --accent-export: #E8572B;
+    --clock-color: #FDEE00;
+    --check: #E8572B;
+    --check-edge: #5C7A8A;
+    --qr-bg: #FDEE00;
+    --qr-ink: #0A0A0A;
+    --qr-eye: #0A0A0A;
+  }
+
+  *{ box-sizing: border-box; }
+
+  body{
+    margin:0;
+    min-height:100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Work Sans', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;  /* digits line up, like the old monospace labels */
+    display:flex;
+    justify-content:center;
+    padding: 40px 16px 80px;
+    transition: background .2s;
+  }
+
+  .deck{
+    width:100%;
+    max-width: 560px;
+  }
+
+  .theme-switch{
+    position:relative;
+    display:flex;
+    justify-content:flex-end;
+    margin-bottom: 12px;
+  }
+  .theme-trigger{
+    display:flex;
+    align-items:center;
+    gap:7px;
+    background:none;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 4px 9px 4px 5px;
+    color: var(--text);
+  }
+  .theme-trigger:hover,
+  .theme-trigger[aria-expanded="true"]{ border-color: var(--hairline-hover); }
+  .theme-trigger .theme-label{ color: var(--text); }
+  .theme-trigger .chevron{
+    width:10px;
+    height:6px;
+    color: var(--text-dim);
+    transition: transform .15s;
+  }
+  .theme-trigger[aria-expanded="true"] .chevron{ transform: rotate(180deg); }
+  .theme-menu{
+    position:absolute;
+    top: calc(100% + 6px);
+    right:0;
+    z-index:5;
+    min-width: 170px;
+    display:flex;
+    flex-direction:column;
+    padding:4px;
+    background: var(--panel-2);
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  }
+  .theme-option{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    width:100%;
+    background:none;
+    border:none;
+    border-radius:6px;
+    padding: 7px 8px;
+    cursor:pointer;
+  }
+  .theme-option:hover,
+  .theme-option:focus-visible{ background: var(--panel); outline:none; }
+  .theme-dot{
+    width:16px;
+    height:16px;
+    border-radius:50%;
+    border: 2px solid var(--hairline);
+    transition: transform .1s ease, border-color .15s;
+  }
+  .theme-option:hover .theme-dot{ transform: scale(1.1); }
+  .theme-option.active .theme-dot{ border-color: var(--text); }
+  .theme-label{
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size: 11px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color: var(--text-dim);
+    transition: color .15s;
+  }
+  .theme-option.active .theme-label{ color: var(--text); }
+
+  .clock{
+    font-family:'Maple Mono', ui-monospace, monospace;
+    font-weight: 500;
+    font-size: 56px;
+    letter-spacing: 0.01em;
+    color: var(--clock-color);
+    line-height:1;
+    text-align:center;
+    margin-bottom: 22px;
+  }
+
+  .transport{
+    display:flex;
+    gap:10px;
+    margin-bottom: 22px;
+  }
+
+  button{
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-weight:600;
+    border-radius: 10px;
+    border: 1px solid var(--hairline);
+    cursor:pointer;
+    transition: transform .06s ease, border-color .15s, background .15s;
+  }
+  button:active{ transform: scale(0.97); }
+
+  .btn-transport{
+    flex:1;
+    padding: 13px 10px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 14px;
+  }
+  .btn-transport:hover{ border-color: var(--hairline-hover); }
+
+  .btn-transport.stop{
+    background: color-mix(in srgb, var(--accent-reset) 14%, var(--bg));
+    color: var(--accent-reset);
+    border-color: color-mix(in srgb, var(--accent-reset) 45%, black);
+  }
+
+  .btn-mark{
+    flex:2;
+    padding: 22px;
+    font-size: 17px;
+    letter-spacing:0.02em;
+    background: var(--accent-mark);
+    color: var(--bg);
+    border: none;
+  }
+  .btn-mark:hover{ filter: brightness(1.05); }
+  .btn-mark:disabled{
+    background: var(--panel-2);
+    color: var(--text-dim);
+    box-shadow:none;
+    cursor:not-allowed;
+  }
+
+  /* Column headers above the log, lined up with its rows; click to sort. */
+  .log-cols{ display:flex; align-items:center; gap:10px; padding: 0 13px 6px; }  /* + the log's 1px frame */
+  .log-cols.striped{ padding-left:18px; }
+  .log-cols[hidden]{ display:none; }
+  .log-cols button{
+    background:none; border:none; padding:0; border-radius:4px;
+    font-family:'Work Sans', system-ui, sans-serif; font-size:11px; font-weight:500;
+    letter-spacing:0.06em; text-transform:uppercase; text-align:left;
+    color: var(--text-dim); cursor:pointer; white-space:nowrap; flex-shrink:0;
+  }
+  .log-cols button:hover, .log-cols button.on{ color: var(--text); }
+  .log-cols button.on::after{ content: var(--arrow); margin-left:4px; }
+  .log-cols .c-idx{ width:22px; }
+  .log-cols .c-tc{ width:78px; }
+  .log-cols .c-src{ width: var(--src-w, 60px); }
+  .log-cols .c-note{ flex:1; }
+  .log.has-slate .row .tc, .log-cols.has-slate .c-tc{ width:96px; }
+  .log{
+    border: 1px solid var(--accent-frame);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 18px;
+  }
+  .row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding: 10px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .row:last-child{ border-bottom:none; }
+  .row:nth-child(even){ background: color-mix(in srgb, var(--panel) 85%, black); }
+  /* Shared mode: a stripe in the color of whoever made the mark. */
+  /* A rounded bar set in from the edge, so it clears the log's frame and corners. */
+  .row[style*="--src-color"], .src-row[style*="--src-color"]{ position:relative; padding-left:17px; }
+  .last-mark[style*="--src-color"]{ position:relative; padding-left:19px; }
+  .row[style*="--src-color"]::before, .src-row[style*="--src-color"]::before, .last-mark[style*="--src-color"]::before{
+    content:'';
+    position:absolute;
+    left:5px;
+    top:9px;
+    bottom:9px;
+    width:3px;
+    border-radius:2px;
+    background: var(--src-color);
+  }
+
+  .row .idx{
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:11px;
+    color: var(--text-dim);
+    width: 22px;
+    flex-shrink:0;
+  }
+  .row .tc{
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:13px;
+    color: var(--accent-tc);
+    width: 78px;
+    flex-shrink:0;
+  }
+  .row input{
+    flex:1;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size: 13px;
+    padding: 4px 2px;
+    border-bottom: 1px solid transparent;
+  }
+  .row input:focus{ outline:none; border-bottom: 1px solid var(--accent-focus); }
+  .row input::placeholder{ color: color-mix(in srgb, var(--text-dim) 60%, transparent); }
+
+  .row .del{
+    background:none;
+    border:none;
+    color: var(--text-dim);
+    font-size: 16px;
+    cursor:pointer;
+    padding: 2px 6px;
+    flex-shrink:0;
+  }
+  .row .del:hover{ color: var(--accent-reset); }
+
+  .empty{
+    padding: 26px 12px;
+    text-align:center;
+    color: var(--text-dim);
+    font-size: 13px;
+    background: var(--panel);
+  }
+
+  /* This device's latest mark, right under Mark, for typing its comment. */
+  .last-mark{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin: -10px 0 12px;
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    transition: border-color .15s;
+  }
+  .last-mark[hidden]{ display:none; }
+  .last-mark:focus-within{ border-color: var(--accent-focus); }
+  .last-mark .idx{ font-size:11px; color: var(--text-dim); flex-shrink:0; }
+  .last-mark .tc{ font-size:15px; color: var(--accent-tc); flex-shrink:0; }
+  .last-mark input{
+    flex:1;
+    min-width:0;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size: 15px;
+    padding: 4px 2px;
+  }
+  .last-mark input:focus{ outline:none; }
+  .last-mark input::placeholder{ color: color-mix(in srgb, var(--text-dim) 60%, transparent); }
+  .last-mark.pending{ opacity:.7; }
+  .last-mark .take-chip{
+    flex-shrink:0;
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:13px;
+    font-weight:600;
+    letter-spacing:0.02em;
+    color: var(--text);
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-mark);
+    background: color-mix(in srgb, var(--accent-mark) 14%, var(--panel-2));
+  }
+  .last-mark .take-chip:not(:disabled){ cursor:pointer; }
+  .last-mark .take-chip:disabled{ opacity:1; }
+  .last-mark .good, .last-mark .edit{
+    background:none; border:none; color: var(--text-dim);
+    font-size: 16px; padding: 2px 4px; flex-shrink:0;
+  }
+  .last-mark .good.on{ color: var(--accent-mark); }
+  .last-mark .edit:hover{ color: var(--text); }
+  /* The panel already took the gap under Mark. */
+  .last-mark:not([hidden]) ~ .export{ margin-top:0; }
+
+  .export{
+    width:100%;
+    /* Pulls up into the Mark row's 22px gap; devices without Export keep the full gap. */
+    margin: -10px 0 12px;
+    padding: 14px;
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: 14px;
+  }
+  .export:hover{
+    border-color: color-mix(in srgb, var(--accent-export) 45%, black);
+    color: var(--accent-export);
+  }
+  .export:disabled{ color: var(--text-dim); cursor:not-allowed; }
+
+  [hidden]{ display:none !important; }
+
+  /* ---- Shared mode (served by server.py) ---- */
+  /* Three columns so the name chip is centered on the page, not in the leftover space. */
+  .topbar{
+    display:grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items:center;
+    gap:12px;
+    margin-bottom: 12px;
+  }
+  .topbar .theme-switch{ grid-column:3; justify-self:end; margin-bottom:0; }
+  .me{ grid-column:2; grid-row:1; min-width:0; }
+  .mode-btn{
+    grid-column:1; grid-row:1; justify-self:start;
+    background:none;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 5px 11px;
+    color: var(--text);
+    font-size: 12px;
+  }
+  .mode-btn:hover{ border-color: var(--hairline-hover); }
+  /* Phones: not enough width for both in one row, so the chip goes centered below. */
+  @media (max-width: 520px){
+    .topbar{ grid-template-columns: 1fr; gap:10px; }
+    .topbar .theme-switch{ grid-column:1; grid-row:1; }
+    .me{ grid-column:1; grid-row:2; justify-self:center; }
+  }
+  .status-dot{
+    width:8px;
+    height:8px;
+    border-radius:50%;
+    flex-shrink:0;
+    background: var(--text-dim);
+  }
+  .status-dot.online{ background: var(--accent-export); }
+  .status-dot.reconnecting{ background: var(--accent-mark); }
+  .status-dot.offline{ background: var(--accent-reset); }
+  .name-chip .status-text{ margin-left:6px; font-weight:400; }
+  .name-chip{
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:11px;
+    font-weight:500;
+    letter-spacing:0.04em;
+    color: var(--text);
+    background: var(--panel-2);
+    padding: 4px 11px;
+    border-radius: 999px;
+    max-width: 220px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  /* Tinted with this device's color; the border shows the connection. */
+  .name-chip[style*="--me-color"]{ background: color-mix(in srgb, var(--me-color) 20%, var(--panel-2)); }
+  .name-chip:hover, .name-chip[style*="--me-color"]:hover{ background: color-mix(in srgb, var(--me-color, var(--panel)) 32%, var(--panel-2)); }
+  /* Connection to the host, shown on the chip's border. */
+  .name-chip.online{ border-color: var(--accent-export); }
+  .name-chip.reconnecting{ border-color: var(--accent-mark); }
+  .name-chip.reconnecting .status-text{ color: var(--accent-mark); }
+  .name-chip.offline{ border-color: var(--accent-reset); }
+  .name-chip.offline .status-text{ color: var(--accent-reset); }
+
+  .notice{
+    text-align:center;
+    font-size:13px;
+    color: var(--accent-reset);
+    margin: -8px 0 18px;
+  }
+
+  .row.pending{ opacity: .55; }
+  .row .src{
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:10px;
+    letter-spacing:0.04em;
+    color: var(--text);
+    background: color-mix(in srgb, var(--src-color, var(--panel-2)) 18%, var(--panel-2));
+    border: 1px solid var(--src-color, var(--hairline));
+    border-radius: 999px;
+    padding: 2px 7px;
+    max-width: 96px;
+    min-width: var(--src-w, 0);  /* every chip as wide as the widest: one column */
+    text-align:center;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    flex-shrink:0;
+  }
+  .row input[readonly]{ cursor:default; }
+
+  .host-panel{
+    margin-bottom: 12px;
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    background: var(--panel-2);
+    padding: 16px;
+    /* Join code on the left, devices beside it. */
+    display:grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 18px;
+    align-items:start;
+  }
+  .host-panel[hidden]{ display:none; }
+  .section-label{
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:11px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .join{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:8px;
+  }
+  .qr{
+    width:112px;
+    height:112px;
+    flex-shrink:0;
+    background: var(--qr-bg);
+    border-radius:10px;
+    padding:8px;
+  }
+  .qr svg{ display:block; width:100%; height:100%; }
+  .qr .ink{ fill: var(--qr-ink); }
+  .qr .eye{ fill: var(--qr-eye); }
+  .join-url{
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:12px;
+    color: var(--text);
+    white-space:nowrap;
+    user-select:all;
+  }
+  @media (max-width:520px){
+    .host-panel{ grid-template-columns: minmax(0, 1fr); }
+    .join{ flex-direction:row; gap:14px; }
+    .qr{ width:88px; height:88px; }
+    .join-url{ font-size:14px; white-space:normal; word-break:break-all; }
+  }
+
+  .devices{
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    overflow:hidden;
+  }
+  .device{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding: 9px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--hairline);
+    font-size:13px;
+  }
+  .device:last-child{ border-bottom:none; }
+  /* Name over a connection dot and the mark count. */
+  .device .dinfo{ flex:1; min-width:0; }
+  .device .dname, .device .dmeta{ display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .device .dmeta{ font-size:11px; color: var(--text-dim); margin-top:1px; }
+  .device .dstatus{
+    display:inline-block;
+    width:6px;
+    height:6px;
+    border-radius:50%;
+    margin-right:5px;
+    vertical-align:1px;
+    background: var(--hairline-hover);
+    opacity:.35;
+  }
+  .device .dstatus.online{ background: var(--accent-export); opacity:1; }
+  .device .dremove{
+    background:none;
+    border:none;
+    color: var(--text-dim);
+    font-size: 16px;
+    padding: 2px 4px;
+    flex-shrink:0;
+  }
+  .device .dremove:hover{ color: var(--accent-reset); }
+  .swatch{
+    width:18px;
+    height:18px;
+    border-radius:50%;
+    border: 2px solid var(--panel);
+    box-shadow: 0 0 0 1px var(--hairline);
+    background: var(--src-color, var(--hairline));
+    padding:0;
+    flex-shrink:0;
+    cursor:pointer;
+  }
+  .swatch:hover, .swatch[aria-expanded="true"]{ box-shadow: 0 0 0 1px var(--text); }
+  .color-menu{
+    position:absolute;
+    z-index:20;
+    display:grid;
+    grid-template-columns: repeat(7, 28px);
+    gap:6px;
+    padding:10px;
+    background: var(--panel-2);
+    border: 1px solid var(--hairline);
+    border-radius:10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  }
+  .color-menu button{
+    width:28px;
+    height:28px;
+    border-radius:50%;
+    border: 2px solid transparent;
+    padding:0;
+    cursor:pointer;
+  }
+  .color-menu button:hover, .color-menu button:focus-visible{ outline:none; border-color: var(--text); }
+  .color-menu button[aria-checked="true"]{ border-color: var(--text); box-shadow: inset 0 0 0 2px var(--panel-2); }
+  .dlg-actions button.danger{
+    background: var(--accent-reset);
+    color: #fff;
+    border:none;
+  }
+
+  /* Own chevron (the theme menu's), so the arrow gets the same padding as the text. */
+  select{
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23afabc4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    appearance:none;
+    -webkit-appearance:none;
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:12px;
+    line-height:1.2;
+    color: var(--text);
+    background: var(--panel-2) var(--chevron) no-repeat right 10px center / 10px 6px;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    padding: 6px 28px 6px 10px;
+    cursor:pointer;
+  }
+  :root[data-theme="crescent"] select{
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235C7A8A' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  select:hover{ border-color: var(--hairline-hover); }
+  select:focus{ outline:none; border-color: var(--accent-focus); }
+  option{ background: var(--panel-2); color: var(--text); }
+
+  dialog{
+    width: min(420px, calc(100vw - 32px));
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    padding: 20px;
+  }
+  dialog::backdrop{ background: rgba(0,0,0,.6); }
+  dialog h3{ margin:0 0 4px; font-size:16px; }
+  dialog .sub{ margin:0 0 14px; font-size:13px; color: var(--text-dim); }
+  dialog input[type="text"]{
+    width:100%;
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:16px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  dialog input[type="text"]:focus{ outline:none; border-color: var(--accent-focus); }
+  .dlg-actions{
+    display:flex;
+    justify-content:flex-end;
+    gap:8px;
+    margin-top: 18px;
+  }
+  .dlg-actions button{
+    padding: 9px 16px;
+    font-size:13px;
+    background: var(--panel);
+    color: var(--text);
+  }
+  .dlg-actions button.primary{
+    background: var(--accent-mark);
+    color: var(--bg);
+    border:none;
+  }
+  .dlg-head{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    margin-top: 14px;
+  }
+  .link-btn{
+    background:none;
+    border:none;
+    padding:0 2px;
+    font-size:12px;
+    font-weight:500;
+    color: var(--accent-export);
+  }
+  .src-list{
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    overflow:hidden;
+    margin-bottom: 14px;
+  }
+  .src-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding: 8px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--hairline);
+    font-size:13px;
+  }
+  .src-row:last-child{ border-bottom:none; }
+  .src-row label{ flex:1; min-width:0; display:flex; align-items:center; gap:8px; cursor:pointer; }
+  .src-row .sname{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .src-row .dcount{ font-family:'Work Sans', system-ui, sans-serif; font-size:11px; color: var(--text-dim); }
+  .toggle{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:13px;
+    margin-top: 8px;
+    cursor:pointer;
+  }
+  input[type="checkbox"]{
+    appearance:none; -webkit-appearance:none;
+    width:15px; height:15px; margin:0; flex-shrink:0;
+    background: var(--panel);
+    border: 1px solid var(--check-edge);
+    border-radius: 3px;
+    cursor:pointer;
+  }
+  input[type="checkbox"]:hover:not(:disabled){ border-color: var(--check); }
+  input[type="checkbox"]:checked{ background: var(--check); border-color: var(--check); }
+  input[type="checkbox"]:focus-visible{ outline: 2px solid var(--accent-focus); outline-offset: 2px; }
+  input[type="checkbox"]:disabled{ opacity:.45; cursor:default; }
+
+  /* ---- Slate ---- */
+  .slate-panel{
+    margin-bottom: 12px;
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    background: var(--panel-2);
+    padding: 14px 16px 16px;
+  }
+  .slate-head{ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+  .slate-head .btns{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; }
+  .slate-head .toggle{ margin:0; color: var(--text-dim); }
+  .slate-head .toggle[hidden]{ display:none; }
+  .btn-small{
+    padding: 7px 12px;
+    font-size: 12px;
+    background: var(--panel);
+    color: var(--text);
+  }
+  .btn-small:hover{ border-color: var(--hairline-hover); }
+  .btn-small.primary{ background: var(--accent-mark); color: var(--bg); border:none; }
+  .slate-grid{
+    display:grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 10px 12px;
+  }
+  .cam-rows{
+    grid-column: 1 / -1;
+    display:grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 10px 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--hairline);
+  }
+  .slate-grid label{
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    font-size:11px;
+    letter-spacing:0.04em;
+    color: var(--text-dim);
+  }
+  .slate-grid input[type="text"], .slate-grid input[type="number"]{
+    width:100%;
+    font-family:'Work Sans', system-ui, sans-serif;
+    font-size:14px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+  .slate-grid input:focus{ outline:none; border-color: var(--accent-focus); }
+  .slate-grid select{ width:100%; font-size:14px; padding-top:6px; padding-bottom:6px; }
+  /* Scene, shot and next take: − and + either side of the box. */
+  .stepper{ display:flex; align-items:stretch; gap:4px; }
+  .stepper input{ flex:1; min-width:0; text-align:center; }
+  .stepper input[type="number"]{ -moz-appearance:textfield; }
+  .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button{ -webkit-appearance:none; margin:0; }
+  .step-btn{
+    flex-shrink:0;
+    width:32px;
+    padding:0;
+    font-size:17px;
+    line-height:1;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    touch-action: manipulation;
+  }
+  .step-btn:hover:not(:disabled){ border-color: var(--hairline-hover); }
+  .slate-grid .toggle{ flex-direction:row; align-items:center; margin-top:18px; font-size:13px; color: var(--text); }
+
+  .row .good{
+    background:none;
+    border:none;
+    color: var(--text-dim);
+    font-size: 15px;
+    padding: 2px 4px;
+    flex-shrink:0;
+  }
+  .row .good.on{ color: var(--accent-mark); }
+  .row .edit{
+    background:none;
+    border:none;
+    color: var(--text-dim);
+    font-size: 14px;
+    padding: 2px 4px;
+    flex-shrink:0;
+  }
+  .row .edit:hover{ color: var(--text); }
+  .row .src.take.editable{ cursor:pointer; }
+  .take-dlg{ width: min(460px, calc(100vw - 32px)); }
+  .take-dlg .slate-grid{ grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+  .row .src.take{ border-color: var(--accent-mark); background: color-mix(in srgb, var(--accent-mark) 14%, var(--panel-2)); }
+
+  /* Full-screen slate shown to camera: pure black and white, whatever the theme. */
+  .slate{
+    position:fixed;
+    inset:0;
+    z-index:50;
+    background:#000;
+    color:#fff;
+    display:flex;
+    flex-direction:column;
+    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    font-family:'Work Sans', system-ui, sans-serif;
+    user-select:none;
+    -webkit-user-select:none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;  /* no grey flash round a tapped field */
+  }
+  .slate button:focus{ outline:none; }
+  /* No fades on the slate: each code block has to switch on one frame. */
+  .slate button{ font-family:inherit; color:#fff; background:none; border: 1px solid #333; transition:none; }
+  .slate-top{ display:flex; align-items:center; gap:12px; font-size: clamp(13px, 3.4vh, 22px); color:#bbb; }
+  .slate-top .prod{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#fff; font-weight:600; }
+  .slate-top button{ padding: 6px 12px; font-size: 13px; border-radius:8px; }
+  .slate-tc{
+    font-family:'Maple Mono', ui-monospace, monospace;
+    font-weight:500;
+    /* HH:MM:SS:FF is 11 monospace glyphs, about 6.7em wide: size it to fit
+       the width left after the side padding, so the frames never clip. */
+    font-size: min(calc((100vw - 40px) / 7), 30vh);
+    white-space:nowrap;
+    line-height:1;
+    text-align:center;
+    color: var(--clock-color);
+    margin: auto 0 1.5vh;
+    letter-spacing: 0.01em;
+  }
+  .slate-tc.frozen{ color:#fff; }
+  .slate-fields{
+    display:grid;
+    /* roll, scene, shot, take, camera */
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 1vh 2vw;
+    margin-bottom: 1vh;
+  }
+  .sf{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    min-width:0;
+    padding: 0.6vh 0;
+    border: none !important;  /* no box around the numbers, even in the flash */
+  }
+  .sf .sl{ font-size: clamp(9px, min(2.6vh, 3vw), 16px); letter-spacing:0.12em; color:#999; }
+  .sf .sv{
+    font-weight:700;
+    font-size: min(6.5vw, 13vh);
+    line-height:1.05;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  #sShot, #tShot{ text-transform: uppercase; }
+  /* Scene, shot and take: + across the top, − across the bottom, and the
+     value between (tap it to type one). */
+  .sf.step{ padding:0; align-items:stretch; overflow:hidden; }
+  .sf.step .sf-main{
+    flex:1; min-width:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding: 0.3vh 0; border:none;
+  }
+  .sf .sf-up, .sf .sf-down{
+    border:none; border-radius:0;
+    font-size: min(5vw, 5.5vh); line-height:1; padding: 0.5vh 0; color:#999;
+  }
+  .sf .sf-up:disabled, .sf .sf-down:disabled{ opacity:.3; }
+  .slate .sf *{ border:none !important; }
+  .slate-meta{ text-align:center; font-size: clamp(12px, 3.4vh, 22px); letter-spacing:0.1em; color:#bbb; margin-bottom: 1.2vh; }
+  .slate-clap{
+    width:100%;
+    padding: 2.4vh;
+    font-size: clamp(16px, 4.5vh, 28px);
+    font-weight:700;
+    letter-spacing:0.08em;
+    border-radius:14px;
+    background: var(--accent-mark) !important;
+    color:#000 !important;
+    border:none !important;
+  }
+  .slate-clap:disabled{ opacity:.4; }
+  .slate-note{ text-align:center; font-size: clamp(11px, 2.6vh, 15px); color:#888; margin-top: 0.8vh; min-height: 1.3em; }
+  .slate-note.warn{ color: var(--accent-reset); }
+  /* Phone held upright: scene, shot and take big across one row, roll and
+     camera below, with room to tap + and −. */
+  @media (orientation: portrait){
+    .slate-top{ font-size:14px; gap:8px; }
+    .slate-top span, .slate-top button{ white-space:nowrap; }
+    .slate-tc{ margin: auto 0 4vh; }
+    .slate-fields{ grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2.5vw; margin-bottom: 2.5vh; }
+    .slate-fields > *{ grid-column: span 2; }
+    .slate-fields > :first-child, .slate-fields > :last-child{ grid-column: span 3; order:1; padding: 1.2vh 0; }
+    .sf .sl{ font-size: clamp(10px, 3.2vw, 14px); }
+    .sf .sv{ font-size: min(13vw, 8vh); }
+    .sf .sf-up, .sf .sf-down{ font-size: min(8vw, 4.5vh); padding: 1.4vh 0; }
+    .sf.step .sf-main{ padding: 0.8vh 0; }
+    .slate-meta{ font-size: clamp(11px, 3.4vw, 16px); letter-spacing:0.06em; margin-bottom: 2vh; }
+    .slate-clap{ padding: 3.2vh; }
+  }
+  /* The coded flash: the whole slate turns white with black text for a 1 and
+     black with white text for a 0, so the frozen clap time and the take stay
+     readable on every frame of the code. */
+  .slate.coding{ --code-bg:#000; --code-fg:#fff; background: var(--code-bg); }
+  .slate.coding.on{ --code-bg:#fff; --code-fg:#000; }
+  .slate.coding, .slate.coding *{ color: var(--code-fg) !important; border-color: var(--code-fg) !important; }
+  .slate.coding button{ background: transparent !important; opacity:1 !important; }
+
+  .toast{
+    position:fixed;
+    left:50%;
+    bottom:24px;
+    transform:translateX(-50%);
+    max-width: calc(100vw - 32px);
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--accent-reset);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size:13px;
+    z-index:10;
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+  <div class="topbar">
+  <button class="mode-btn" id="slateModeBtn" title="Show the film slate: scene, take, camera and a full-screen slate">Slate mode</button>
+  <button class="mode-btn" id="timestampModeBtn" title="Hide the slate and go back to plain timestamps" hidden>Timestamp mode</button>
+  <div class="me" id="me" hidden>
+    <button class="name-chip" id="nameChip"><span id="chipName"></span><span class="status-text" id="statusText" hidden></span></button>
+  </div>
+  <div class="theme-switch">
+    <button class="theme-trigger" id="themeTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="themeMenu" title="Theme">
+      <span class="theme-dot" id="themeTriggerDot" style="background: conic-gradient(from 210deg, #26cad9, #f4d03f, #d987c0, #5c26d9, #d94426);"></span>
+      <span class="theme-label" id="themeTriggerLabel">Chalette</span>
+      <svg class="chevron" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="theme-menu" id="themeMenu" role="listbox" aria-label="Theme" hidden>
+    <button class="theme-option active" role="option" aria-selected="true" data-theme="chalette">
+      <span class="theme-dot" style="background: conic-gradient(from 210deg, #26cad9, #f4d03f, #d987c0, #5c26d9, #d94426);"></span>
+      <span class="theme-label">Chalette</span>
+    </button>
+    <button class="theme-option" role="option" aria-selected="false" data-theme="crescent">
+      <span class="theme-dot" style="background: conic-gradient(from 210deg, #FDEE00, #E8572B, #5C7A8A, #F7F3E8, #032642);"></span>
+      <span class="theme-label">Crescent Ave</span>
+    </button>
+    </div>
+  </div>
+  </div>
+
+  <div class="clock" id="clock">00:00:00</div>
+
+  <div class="transport">
+    <button class="btn-mark" id="markBtn">Mark</button>
+    <button class="btn-transport stop" id="resetBtn">Reset</button>
+  </div>
+  <div class="notice" id="notice" hidden>The host has paused your marking.</div>
+  <div class="last-mark" id="lastMark" hidden>
+    <span class="idx" id="lastIdx"></span>
+    <button class="take-chip" id="lastTake" hidden></button>
+    <span class="tc" id="lastTime"></span>
+    <input type="text" id="lastComment" aria-label="Comment on your last mark" autocomplete="off" enterkeyhint="done">
+    <button class="good" id="lastGood" aria-label="Circle this take" hidden>☆</button>
+    <button class="edit" id="lastEdit" title="Edit take" aria-label="Edit take" hidden>✎</button>
+  </div>
+  <button class="export" id="exportBtn" disabled>Export CSV</button>
+
+  <section class="slate-panel" id="slatePanel" hidden>
+    <div class="slate-head">
+      <button class="btn-small primary" id="slateOpen">Open slate</button>
+      <div class="btns">
+        <label class="toggle" title="After each Mark, move on to the next take number. Off: the take stays until you change it.">
+          <input type="checkbox" id="sAutoTake"> Advance take</label>
+        <label class="toggle" id="slateLockWrap" hidden
+          title="Only you can change production, director, scene, shot, take, rolls, operators, frame rate, Int/Ext, Day/Night, MOS and Advance take. Other devices can still mark, and choose their own camera and sound offset.">
+          <input type="checkbox" id="slateLock"> Lock for other devices</label>
+      </div>
+    </div>
+    <div class="slate-grid">
+      <label>Production <input type="text" id="sProd" autocomplete="off"></label>
+      <label>Director <input type="text" id="sDirector" autocomplete="off" autocapitalize="words"></label>
+      <label>Scene <span class="stepper">
+        <button type="button" class="step-btn" data-step="scene" data-d="-1" aria-label="Previous scene">−</button>
+        <input type="text" id="sScene" autocomplete="off" autocapitalize="characters">
+        <button type="button" class="step-btn" data-step="scene" data-d="1" aria-label="Next scene">+</button></span></label>
+      <label title="Scene 12, shot A slates as 12A">Shot <span class="stepper">
+        <button type="button" class="step-btn" data-step="shot" data-d="-1" aria-label="Previous shot letter">−</button>
+        <input type="text" id="sShot" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="A">
+        <button type="button" class="step-btn" data-step="shot" data-d="1" aria-label="Next shot letter">+</button></span></label>
+      <label>Next take <span class="stepper">
+        <button type="button" class="step-btn" data-step="take" data-d="-1" aria-label="Previous take">−</button>
+        <input type="number" id="sTake" min="1" step="1" inputmode="numeric">
+        <button type="button" class="step-btn" data-step="take" data-d="1" aria-label="Next take">+</button></span></label>
+      <label>Camera <input type="text" id="sCam" autocomplete="off" autocapitalize="characters"></label>
+      <label id="sCamsWrap" title="Cameras slated for each take, lettered A, B, C ... The take moves on after the last one is slated; CAM on the slate steps through them.">Cameras
+        <select id="sCams"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+      </label>
+      <label>Frame rate
+        <select id="sFps">
+          <option value="23.976">23.976</option><option value="24">24</option><option value="25">25</option>
+          <option value="29.97">29.97</option><option value="30">30</option>
+        </select>
+      </label>
+      <label>Int / Ext
+        <select id="sIntExt"><option value="">—</option><option>INT</option><option>EXT</option><option>INT/EXT</option></select>
+      </label>
+      <label>Day / Night
+        <select id="sDayNight"><option value="">—</option><option>DAY</option><option>NIGHT</option><option>DAWN</option><option>DUSK</option></select>
+      </label>
+      <label title="Positive delays the sound after the flash; negative plays it earlier">Sound offset (ms) <input type="number" id="sOffset" step="1" inputmode="numeric"></label>
+      <label class="toggle" title="No sound: Mark only flashes"><input type="checkbox" id="sMos"> MOS</label>
+      <!-- Roll and operator per camera: one pair, or one per camera of the set. -->
+      <div class="cam-rows" id="camRows"></div>
+    </div>
+  </section>
+
+  <section class="host-panel" id="hostPanel" hidden>
+    <div class="join">
+      <div class="qr" id="qr" hidden></div>
+      <div class="join-url" id="joinUrl"></div>
+    </div>
+    <div>
+      <div class="section-label">Devices</div>
+      <div class="devices" id="devices"></div>
+    </div>
+  </section>
+
+  <div class="log-cols" id="logCols" hidden>
+    <button class="c-idx" data-sort="time" title="Sort by time">#</button>
+    <button class="c-tc" data-sort="time" title="Sort by time">Time</button>
+    <button class="c-src" data-sort="label" id="colSrc">Take</button>
+    <button class="c-note" data-sort="comment" title="Sort by comment">Comment</button>
+  </div>
+  <div class="log" id="log">
+    <div class="empty">No marks</div>
+  </div>
+
+</div>
+
+<dialog id="confirmDialog">
+  <form method="dialog">
+    <h3 id="confirmTitle"></h3>
+    <p class="sub" id="confirmSub"></p>
+    <div class="dlg-actions">
+      <button type="button" id="confirmCancel">Cancel</button>
+      <button type="submit" value="ok" class="danger" id="confirmOk">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- One slate field (roll, scene, shot, take, camera). In the page, not the
+     browser's prompt(), which leaves full screen first and freezes the page. -->
+<dialog id="fieldDialog">
+  <form method="dialog" id="fieldForm">
+    <h3 id="fieldTitle"></h3>
+    <p class="sub" id="fieldSub" hidden></p>
+    <input type="text" id="fieldInput" autocomplete="off" enterkeyhint="done">
+    <div class="dlg-actions">
+      <button type="button" id="fieldCancel">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="nameDialog">
+  <form method="dialog" id="nameForm">
+    <h3>Your name</h3>
+    <p class="sub">Shown on the marks you make.</p>
+    <input type="text" id="nameInput" maxlength="32" autocomplete="off" autocapitalize="words">
+    <div class="dlg-actions">
+      <button type="button" id="nameCancel">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="exportDialog">
+  <form method="dialog" id="exportForm">
+    <h3>Export CSV</h3>
+    <div class="dlg-head">
+      <div class="section-label">Sources</div>
+      <div><button type="button" class="link-btn" id="srcAll">All</button> · <button type="button" class="link-btn" id="srcNone">None</button></div>
+    </div>
+    <div class="src-list" id="srcList"></div>
+    <label class="toggle"><input type="checkbox" id="optColor"> Color markers by source</label>
+    <label class="toggle"><input type="checkbox" id="optPrefix"> Put device name in marker name</label>
+    <div class="dlg-actions">
+      <button type="button" id="exportCancel">Cancel</button>
+      <button type="submit" class="primary" id="exportGo">Download</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="takeDialog" class="take-dlg">
+  <form method="dialog" id="takeForm">
+    <h3 id="takeTitle">Edit take</h3>
+    <p class="sub" id="takeSub"></p>
+    <div class="slate-grid">
+      <label>Production <input type="text" id="tProd" autocomplete="off"></label>
+      <label>Director <input type="text" id="tDirector" autocomplete="off" autocapitalize="words"></label>
+      <label>Roll <input type="text" id="tRoll" autocomplete="off" autocapitalize="characters"></label>
+      <label>Operator <input type="text" id="tOperator" autocomplete="off" autocapitalize="words"></label>
+      <label>Scene <input type="text" id="tScene" autocomplete="off" autocapitalize="characters"></label>
+      <label>Shot <input type="text" id="tShot" maxlength="4" autocomplete="off" autocapitalize="characters"></label>
+      <label>Take <input type="number" id="tTake" min="1" step="1" inputmode="numeric" required></label>
+      <label>Camera <input type="text" id="tCam" autocomplete="off" autocapitalize="characters"></label>
+      <label>Frame rate
+        <select id="tFps">
+          <option value="23.976">23.976</option><option value="24">24</option><option value="25">25</option>
+          <option value="29.97">29.97</option><option value="30">30</option>
+        </select>
+      </label>
+      <label>Int / Ext
+        <select id="tIntExt"><option value="">—</option><option>INT</option><option>EXT</option><option>INT/EXT</option></select>
+      </label>
+      <label>Day / Night
+        <select id="tDayNight"><option value="">—</option><option>DAY</option><option>NIGHT</option><option>DAWN</option><option>DUSK</option></select>
+      </label>
+      <label class="toggle"><input type="checkbox" id="tMos"> MOS</label>
+      <label class="toggle"><input type="checkbox" id="tGood"> Circled</label>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" id="takeCancel">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="removeDialog">
+  <form method="dialog" id="removeForm">
+    <h3 id="removeTitle">Remove device?</h3>
+    <p class="sub">It's taken off this list and disconnected. If it opens the page again, it joins as a new device with the default permission. To keep it out, set it to Blocked instead.</p>
+    <label class="toggle" id="removeMarksRow"><input type="checkbox" id="removeMarks"> <span id="removeMarksLabel"></span></label>
+    <div class="dlg-actions">
+      <button type="button" id="removeCancel">Cancel</button>
+      <button type="submit" class="danger">Remove</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="slate" id="slate" hidden>
+  <div class="slate-top">
+    <span class="prod" id="slProd"></span>
+    <span id="slDate"></span>
+    <button id="slReplay" disabled
+      title="Play your last take's sound again, for a recorder too far away to hear it. It plays as a replay, and its time is logged, so Trench lines the recording up to the replay.">Replay sound</button>
+    <button id="slClose" aria-label="Close slate" title="Close the slate (Esc)">Close</button>
+  </div>
+  <div class="slate-tc" id="slTc">00:00:00:00</div>
+  <div class="slate-fields">
+    <button class="sf" id="slRollBtn"><span class="sl">ROLL</span><span class="sv" id="slRoll"></span></button>
+    <div class="sf step">
+      <button class="sf-up" id="slSceneUp" aria-label="Next scene">+</button>
+      <button class="sf-main" id="slSceneBtn"><span class="sl">SCENE</span><span class="sv" id="slScene"></span></button>
+      <button class="sf-down" id="slSceneDown" aria-label="Previous scene">−</button>
+    </div>
+    <div class="sf step">
+      <button class="sf-up" id="slShotUp" aria-label="Next shot letter">+</button>
+      <button class="sf-main" id="slShotBtn"><span class="sl">SHOT</span><span class="sv" id="slShot"></span></button>
+      <button class="sf-down" id="slShotDown" aria-label="Previous shot letter">−</button>
+    </div>
+    <div class="sf step">
+      <button class="sf-up" id="slTakeUp" aria-label="Next take">+</button>
+      <button class="sf-main" id="slTakeBtn"><span class="sl">TAKE</span><span class="sv" id="slTake"></span></button>
+      <button class="sf-down" id="slTakeDown" aria-label="Previous take">−</button>
+    </div>
+    <button class="sf" id="slCamBtn"><span class="sl">CAM</span><span class="sv" id="slCam"></span></button>
+  </div>
+  <div class="slate-meta" id="slMeta"></div>
+  <button class="slate-clap" id="slClap">Mark</button>
+  <div class="slate-note" id="slNote"></div>
+</div>
+
+<div class="color-menu" id="colorMenu" role="radiogroup" aria-label="Device color" hidden></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+  // Opened as a file: this tab only, as before. Served by server.py: shared
+  // with every device that opens the host's address. Served by anything else
+  // (a plain web server, a hosted copy), it falls back to this tab only once
+  // it finds no Heliograph host there (goLocal).
+  let SHARED = location.protocol === 'http:' || location.protocol === 'https:';
+
+  // Resolve's marker colors, as in Carrier Pigeon.py's MARKER_COLORS.
+  const MARKER_COLORS = ['Blue','Cyan','Green','Yellow','Red','Pink','Purple','Fuchsia',
+    'Rose','Lavender','Sky','Mint','Lemon','Sand','Cocoa','Cream'];
+  // Chalette's accent colors (Shared/chalette_resolve.py). server.py gives the
+  // host and every device one of these, so each person's marks are easy to
+  // tell apart; the host can change a device's color.
+  // In Chalette.md's accent order, red (its error color) last.
+  const COLOR_HEX = {
+    Yellow:'#f4d03f', Cyan:'#26cad9', Pink:'#d987c0', Violet:'#5c26d9',
+    Green:'#26d971', Orange:'#e88630', Red:'#d94426',
+  };
+  // The nearest Resolve marker color, the default on export (Resolve has no orange).
+  const MARKER_FOR = {
+    Yellow:'Yellow', Orange:'Sand', Red:'Red', Pink:'Pink', Violet:'Purple', Cyan:'Cyan', Green:'Green',
+  };
+  const PERMISSION_LABELS = {
+    blocked: 'Blocked',
+    add: 'Add only',
+    comment: 'Add + comment',
+    full: 'Full control',
+  };
+
+  // localStorage can throw or be empty (private windows); nothing depends on it.
+  const store = {
+    get(k, fallback){
+      try { const v = localStorage.getItem(k); return v == null ? fallback : JSON.parse(v); }
+      catch { return fallback; }
+    },
+    set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+
+  // {id, clientId, at, time, comment, source, pending?, pressedAt?}
+  let marks = [];
+  let devices = [];   // [{key, name, permission, online, isHost}]
+  // Until the host says who this is, a shared page can't do anything.
+  let me = SHARED
+    ? { key: '', name: '', permission: 'blocked', isHost: false }
+    : { key: 'host', name: 'Host', permission: 'full', isHost: true };
+  let skewMs = 0;            // host clock minus this device's clock
+  let skewErrMs = null;      // how far off skewMs can be; null = not measured (heartbeat only)
+  let hostOffsetMin = null;  // host's UTC offset; null = use this device's
+  let outbox = [];           // marks not yet confirmed by the host
+  let deviceId = '';
+  let removedByHost = false;  // this device was removed: stop until reloaded
+
+  const $ = (id) => document.getElementById(id);
+  const clockEl = $('clock');
+  const resetBtn = $('resetBtn');
+  const markBtn = $('markBtn');
+  const exportBtn = $('exportBtn');
+  const logEl = $('log');
+  // ---- theme dropdown
+  const themeButtons = [...document.querySelectorAll('.theme-option')];
+  const themeTrigger = $('themeTrigger');
+  const themeMenu = $('themeMenu');
+
+  function setThemeMenu(open){
+    themeMenu.hidden = !open;
+    themeTrigger.setAttribute('aria-expanded', String(open));
+    if (open) themeMenu.querySelector('.active').focus();
+  }
+
+  function pickTheme(btn){
+    document.documentElement.setAttribute('data-theme', btn.dataset.theme);
+    themeButtons.forEach((b) => {
+      b.classList.toggle('active', b === btn);
+      b.setAttribute('aria-selected', String(b === btn));
+    });
+    $('themeTriggerDot').style.background = btn.querySelector('.theme-dot').style.background;
+    $('themeTriggerLabel').textContent = btn.querySelector('.theme-label').textContent;
+    setThemeMenu(false);
+    themeTrigger.focus();
+  }
+
+  themeTrigger.addEventListener('click', () => setThemeMenu(themeMenu.hidden));
+  themeButtons.forEach((btn) => btn.addEventListener('click', () => pickTheme(btn)));
+  document.addEventListener('click', (e) => {
+    if (!themeMenu.hidden && !e.target.closest('.theme-switch')) setThemeMenu(false);
+  });
+  themeMenu.addEventListener('keydown', (e) => {
+    const i = themeButtons.indexOf(document.activeElement);
+    if (e.key === 'Escape') { setThemeMenu(false); themeTrigger.focus(); }
+    else if (e.key === 'ArrowDown') themeButtons[(i + 1) % themeButtons.length].focus();
+    else if (e.key === 'ArrowUp') themeButtons[(i - 1 + themeButtons.length) % themeButtons.length].focus();
+    else { if (e.key === 'Tab') setThemeMenu(false); return; }  // let Tab move on
+    e.preventDefault();
+  });
+
+  function pad(n){ return String(n).padStart(2, '0'); }
+  function uid(){
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  }
+
+  // The host's wall-clock time, so every device shows and stamps the same clock.
+  function nowTC(){
+    if (hostOffsetMin == null) {
+      const d = new Date();
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+    const d = new Date(Date.now() + skewMs + hostOffsetMin * 60000);
+    return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  }
+
+  function tick(){ clockEl.textContent = nowTC(); }
+
+  // The heartbeat's clock is late by however long the message took to get
+  // here (often 20 to 100+ ms on Wi-Fi), so it only stands in until
+  // measureClock has timed some round trips.
+  function syncClock(data){
+    if (skewErrMs == null) skewMs = data.now - Date.now();
+    hostOffsetMin = data.utcOffsetMin;
+    tick();
+    if (me.isHost && data.lanUrl) showJoin(data.lanUrl);
+  }
+
+  // ---- clock sync
+  // NTP-style: TIME_SAMPLES requests to /api/time, one after another. For
+  // each, the host's stamp is taken to be halfway between sending the request
+  // and the first byte of the reply; the fastest round trip has the least
+  // room for error (at most half of it), so that one sets skewMs. Repeats
+  // every TIME_EVERY_MS, on reconnecting, on coming back to the page, and
+  // when this device's own clock jumps (the phone set its time).
+  const TIME_SAMPLES = 8;
+  const TIME_EVERY_MS = 60_000;
+  const CLOCK_JUMP_MS = 30;   // device clock moved this far against the page's own timer
+  let measuring = false;
+  let clockBase = null;       // Date.now() - performance.now() when last measured
+
+  async function timeSample(){
+    const url = new URL(`/api/time?n=${uid()}`, location.href).href;
+    const p0 = performance.now();
+    const res = await fetch(url, { cache: 'no-store' });
+    const data = await res.json();
+    const p1 = performance.now();
+    const wall1 = Date.now();
+    if (!res.ok || typeof data.now !== 'number') throw new Error('No clock from the host.');
+    // The browser's own timing leaves out opening the connection (each
+    // request opens one), which would otherwise count as travel time.
+    let sent = p0, got = p1;
+    const e = performance.getEntriesByName(url).pop();
+    if (e && e.requestStart > 0 && e.responseStart >= e.requestStart) {
+      sent = e.requestStart;
+      got = e.responseStart;
+    }
+    const mid = (sent + got) / 2;
+    return { rtt: got - sent, skew: data.now - (wall1 - (p1 - mid)) };
+  }
+
+  async function measureClock(){
+    if (measuring || !SHARED || removedByHost) return;
+    measuring = true;
+    try {
+      let best = null;
+      for (let i = 0; i < TIME_SAMPLES; i++) {
+        let sample;
+        try { sample = await timeSample(); } catch { break; }  // offline, or an older server.py
+        if (!best || sample.rtt < best.rtt) best = sample;
+      }
+      try { performance.clearResourceTimings(); } catch {}
+      if (!best) return;
+      skewMs = best.skew;
+      skewErrMs = best.rtt / 2;
+      clockBase = Date.now() - performance.now();
+      tick();
+      setStatus(statusNow);
+    } finally {
+      measuring = false;
+    }
+  }
+  setInterval(() => {
+    if (!SHARED || removedByHost) return;
+    if (clockBase != null && Math.abs(Date.now() - performance.now() - clockBase) > CLOCK_JUMP_MS) {
+      clockBase = null;  // measured once more below, not every second until it lands
+      measureClock();
+    }
+  }, 1000);
+  setInterval(() => { if (SHARED) measureClock(); }, TIME_EVERY_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && SHARED) measureClock(); });
+
+  let toastTimer;
+  function toast(msg){
+    const el = $('toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 4000);
+  }
+
+  // ---- permissions
+  function can(action, mark){
+    const p = me.permission;
+    if (action === 'add') return p !== 'blocked';
+    if (action === 'comment') return p === 'full' || (p === 'comment' && mark.source === me.key);
+    return p === 'full';  // delete, reset, export
+  }
+
+  function applyPermissions(){
+    markBtn.disabled = !can('add');
+    $('notice').textContent = removedByHost
+      ? 'The host removed this device. Reload the page to join again.'
+      : 'The host has paused your marking.';
+    $('notice').hidden = !removedByHost && (can('add') || !me.key);
+    resetBtn.hidden = !can('reset');
+    exportBtn.hidden = !can('export');
+    $('slatePanel').hidden = !slateMode || (SHARED && (!me.key || removedByHost));
+    $('slateModeBtn').hidden = slateMode || !me.isHost;  // the host picks the mode
+    $('slateLockWrap').hidden = !(SHARED && me.isHost);  // and whether the slate is locked
+    $('sCamsWrap').hidden = SHARED && !me.isHost;          // and how many cameras
+    $('sCams').value = String(cams);
+    $('slateLock').checked = slateLocked;
+    $('timestampModeBtn').hidden = !slateMode || !me.isHost;  // same corner, one at a time
+    $('hostPanel').hidden = !(SHARED && me.isHost);
+    renderSlateFields();
+    if (SHARED) {
+      $('chipName').textContent = me.name;
+      paintSource($('nameChip'), me.key, '--me-color');
+    }
+    renderLog();
+    renderDevices();
+  }
+
+  function sourceColor(key){
+    const d = key === 'host' ? devices.find((x) => x.isHost) : devices.find((x) => x.key === key);
+    return (d && d.color) || (key === me.key && me.color) || '';
+  }
+
+  // Sets --src-color on an element, or clears it outside shared mode.
+  function paintSource(el, key, prop = '--src-color'){
+    const hex = SHARED ? COLOR_HEX[sourceColor(key)] : '';
+    if (hex) el.style.setProperty(prop, hex); else el.style.removeProperty(prop);
+  }
+
+  function sourceName(key){
+    if (key === 'host') return (devices.find((d) => d.isHost) || me).name || 'Host';
+    const d = devices.find((x) => x.key === key);
+    return d ? d.name : 'Device';
+  }
+
+  // ---- marks
+  function markKey(m){ return `${m.source}:${m.clientId}`; }
+  function sortMarks(){ marks.sort((a, b) => a.at - b.at); }
+
+  function isEditing(m){
+    const el = document.activeElement;
+    return el && el.dataset && el.dataset.key === markKey(m);
+  }
+
+  function upsertMark(m){
+    const existing = marks.find((x) => markKey(x) === markKey(m));
+    if (existing) {
+      const local = existing.comment;
+      const editing = isEditing(existing);
+      Object.assign(existing, m, { pending: false });
+      if (editing) existing.comment = local;  // don't overwrite what's being typed
+      return existing;
+    }
+    marks.push(m);
+    sortMarks();
+    return m;
+  }
+
+  // This-tab-only marks survive a reload (handy on a phone used as a slate).
+  function saveLocal(){ if (!SHARED) store.set('ts.localMarks', marks); }
+  function loadLocal(){
+    const saved = store.get('ts.localMarks', []);
+    marks = Array.isArray(saved) ? saved.filter((m) => m && typeof m.at === 'number') : [];
+    sortMarks();
+  }
+
+  function addMark(){
+    if (!can('add')) return;
+    if (!SHARED) {
+      marks.push({ id: uid(), clientId: uid(), at: Date.now(), time: nowTC(), comment: '', source: 'host' });
+      saveLocal();
+      renderLog();
+      return;
+    }
+    const m = {
+      id: null, clientId: uid(), at: Date.now() + skewMs, time: nowTC(),
+      comment: '', source: me.key, pending: true, pressedAt: Date.now(),
+    };
+    marks.push(m);
+    sortMarks();
+    outbox.push(m);
+    renderLog();
+    flush();
+  }
+  markBtn.addEventListener('click', addMark);
+
+  // Sends queued marks in order. A network failure leaves them queued for the
+  // next try; a refusal from the host drops the mark and says why.
+  let flushing = false;
+  async function flush(){
+    if (flushing || !outbox.length || removedByHost) return;
+    flushing = true;
+    try {
+      while (outbox.length) {
+        const m = outbox[0];
+        try {
+          // A slate take keeps the clap time it flashed and played, however late it's sent.
+          const saved = await api('POST', '/api/marks', m.slate
+            ? { clientId: m.clientId, at: m.at, slate: m.slate, comment: m.comment }
+            : { clientId: m.clientId, ageMs: Date.now() - m.pressedAt, comment: m.comment });
+          outbox.shift();
+          const local = m.comment;
+          upsertMark(saved);
+          if (local !== saved.comment && can('comment', m)) { m.comment = local; queueComment(m, 0); }
+        } catch (err) {
+          if (!err.status) break;  // offline: retry later
+          outbox.shift();
+          marks = marks.filter((x) => x !== m);
+          toast(err.message);
+        }
+      }
+    } finally {
+      flushing = false;
+      renderLog();
+    }
+  }
+  setInterval(() => { if (SHARED) flush(); }, 3000);
+
+  const commentTimers = new Map();
+  function queueComment(m, delay = 400){
+    if (!SHARED) { saveLocal(); return; }
+    if (!m.id) return;  // a pending mark sends its comment when confirmed
+    clearTimeout(commentTimers.get(m.id));
+    commentTimers.set(m.id, setTimeout(async () => {
+      commentTimers.delete(m.id);
+      try { await api('PATCH', `/api/marks/${m.id}`, { comment: m.comment }); }
+      catch (err) { toast(err.status ? err.message : 'Comment not saved: no connection to the host.'); }
+    }, delay));
+  }
+
+  async function deleteMark(m){
+    if (!SHARED || !m.id) {
+      marks = marks.filter((x) => x !== m);
+      outbox = outbox.filter((x) => x !== m);
+      saveLocal();
+      renderLog();
+      return;
+    }
+    try { await api('DELETE', `/api/marks/${m.id}`); }
+    catch (err) { toast(err.status ? err.message : 'Not deleted: no connection to the host.'); }
+  }
+
+  // Yes/no in the page: the browser's confirm() box doesn't show everywhere
+  // (in-app browsers, some phones) and then reads as "no".
+  function askConfirm(title, sub, okText){
+    return new Promise((resolve) => {
+      const dlg = $('confirmDialog');
+      $('confirmTitle').textContent = title;
+      $('confirmSub').textContent = sub;
+      $('confirmOk').textContent = okText;
+      dlg.returnValue = '';
+      dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
+      dlg.showModal();
+      $('confirmCancel').focus();
+    });
+  }
+  $('confirmCancel').addEventListener('click', () => $('confirmDialog').close('cancel'));
+
+  resetBtn.addEventListener('click', async () => {
+    const n = marks.length;
+    const plural = n === 1 ? '' : 's';
+    if (!SHARED) {
+      if (n && !await askConfirm(`Clear ${n} mark${plural}?`,
+        'The log empties and flash codes start again at 1.', 'Clear')) return;
+      marks = [];
+      saveLocal();
+      slate.seq = 0;  // flash codes start again at 1
+      saveSlate();
+      forgetLastClap();
+      renderLog();
+      return;
+    }
+    if (n && !await askConfirm(`Clear ${n} mark${plural} for every device?`,
+      'Every device’s log empties and flash codes start again at 1.', 'Clear')) return;
+    try { await api('POST', '/api/reset'); }
+    catch (err) { toast(err.status ? err.message : 'Not reset: no connection to the host.'); }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    // A dialog over the slate takes its own keys: Space types, Esc cancels it.
+    if (slateIsOpen() && !document.querySelector('dialog[open]')) {
+      if (e.key === 'Escape') { e.preventDefault(); closeSlate(); }
+      else if (e.code === 'Space' && !e.repeat) { e.preventDefault(); clap(); }
+      return;
+    }
+    if (e.code !== 'Space' || document.querySelector('dialog[open]')) return;
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    // Space opens/picks the theme or a device color there, rather than marking.
+    if (document.activeElement.closest('.theme-switch, .color-menu, .device')) return;
+    e.preventDefault();
+    addMark();
+  });
+
+  tick();
+  setInterval(tick, 250);
+
+  // Rows are keyed by mark, so updates from other devices never replace the
+  // comment box someone is typing in.
+  const rows = new Map();
+  function makeRow(m){
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `
+      <span class="idx"></span>
+      <span class="tc"></span>
+      <span class="src"></span>
+      <input type="text">
+      <button class="good" title="Circle this take" aria-label="Circle this take">☆</button>
+      <button class="edit" title="Edit take" aria-label="Edit take">✎</button>
+      <button class="del" title="Remove">×</button>
+    `;
+    row.querySelector('.edit').addEventListener('click', () => editTake(row._mark));
+    row.querySelector('.src').addEventListener('click', () => {
+      if (row._mark.slate && canEditTake(row._mark)) editTake(row._mark);
+    });
+    row.querySelector('.good').addEventListener('click', () => toggleGood(row._mark));
+    const input = row.querySelector('input');
+    input.dataset.key = markKey(m);
+    input.addEventListener('input', () => {
+      row._mark.comment = input.value;
+      queueComment(row._mark);
+      if (row._mark === lastMark) lastInput.value = input.value;
+    });
+    input.addEventListener('blur', () => {
+      if (commentTimers.has(row._mark.id)) queueComment(row._mark, 0);
+    });
+    row.querySelector('.del').addEventListener('click', () => deleteMark(row._mark));
+    return row;
+  }
+
+  // The log's order, per device, picked by clicking a column header: by time
+  // (newest first, the default), by take or source, or by comment.
+  const savedSort = store.get('ts.logSort', null);
+  let logSort = savedSort && ['time', 'label', 'comment'].includes(savedSort.key)
+    ? { key: savedSort.key, desc: !!savedSort.desc } : { key: 'time', desc: true };
+
+  function sortLabel(m){ return m.slate ? takeLabel(m.slate) : SHARED ? sourceName(m.source) : ''; }
+  function logOrder(){
+    const byTime = (a, b) => marks[a].at - marks[b].at || a - b;
+    const text = { label: (i) => sortLabel(marks[i]), comment: (i) => (marks[i].comment || '').trim() }[logSort.key];
+    const dir = logSort.desc ? -1 : 1;
+    return [...marks.keys()].sort((a, b) => {
+      if (!text) return dir * byTime(a, b);
+      const ta = text(a), tb = text(b);
+      if (!ta !== !tb) return ta ? -1 : 1;  // blanks last, either way round
+      return dir * (ta.localeCompare(tb, undefined, { numeric: true, sensitivity: 'base' }) || byTime(a, b));
+    });
+  }
+
+  document.querySelectorAll('#logCols [data-sort]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.sort;
+      // The same column again flips it; a new one starts newest / A first.
+      logSort = logSort.key === key ? { key, desc: !logSort.desc } : { key, desc: key === 'time' };
+      store.set('ts.logSort', logSort);
+      renderLog();
+    });
+  });
+
+  function renderCols(){
+    const cols = $('logCols');
+    cols.hidden = !marks.length;
+    const slated = marks.some((m) => m.slate);
+    cols.classList.toggle('striped', SHARED);
+    cols.classList.toggle('has-slate', slated);
+    logEl.classList.toggle('has-slate', slated);
+    const src = $('colSrc');
+    src.hidden = !SHARED && !slated;
+    src.textContent = slated ? 'Take' : 'Source';
+    src.title = `Sort by ${src.textContent.toLowerCase()}`;
+    cols.querySelectorAll('[data-sort]').forEach((b) => {
+      // The arrow goes on one header only: Time stands for both # and Time.
+      const on = b.dataset.sort === logSort.key && !b.classList.contains('c-idx');
+      b.classList.toggle('on', on);
+      b.style.setProperty('--arrow', logSort.desc ? '"▼"' : '"▲"');
+    });
+  }
+
+  // Every take/source chip as wide as the widest (and the column at least as
+  // wide as its header), so they make one column under the header.
+  function fitSrcColumn(){
+    const cols = $('logCols'), head = $('colSrc');
+    logEl.style.removeProperty('--src-w');
+    cols.style.setProperty('--src-w', 'auto');
+    let w = head.hidden ? 0 : head.offsetWidth;
+    logEl.querySelectorAll('.row .src:not([hidden])').forEach((el) => { w = Math.max(w, el.offsetWidth); });
+    const width = `${Math.min(96, w)}px`;
+    logEl.style.setProperty('--src-w', width);
+    cols.style.setProperty('--src-w', width);
+  }
+
+  function renderLog(){
+    renderCols();
+    if (!marks.length) {
+      rows.clear();
+      logEl.innerHTML = `<div class="empty">No marks</div>`;
+      exportBtn.disabled = true;
+      renderLast();  // hides the last-mark panel: nothing left to show
+      return;
+    }
+    exportBtn.disabled = false;
+    const empty = logEl.querySelector('.empty');
+    if (empty) empty.remove();
+
+    const keep = new Set();
+    const srcColumn = SHARED || marks.some((m) => m.slate);
+    // Top to bottom in the chosen order; i stays the mark's place in time order.
+    logOrder().forEach((i, at) => {
+      const m = marks[i];
+      const key = markKey(m);
+      keep.add(key);
+      let row = rows.get(key);
+      if (!row) { row = makeRow(m); rows.set(key, row); }
+      row._mark = m;
+      row.classList.toggle('pending', !!m.pending);
+      paintSource(row, m.source);
+      row.querySelector('.idx').textContent = i + 1;
+      const tc = row.querySelector('.tc');
+      tc.textContent = m.slate ? m.slate.tc : m.time;
+      const src = row.querySelector('.src');
+      src.classList.toggle('take', !!m.slate);
+      // The take/source column shows when any row has something for it; a
+      // row with nothing there keeps the space, so the columns stay in line.
+      src.hidden = !srcColumn;
+      src.textContent = m.slate ? takeLabel(m.slate) : SHARED ? sourceName(m.source) : '';
+      src.style.visibility = src.textContent ? '' : 'hidden';
+      src.title = m.slate ? takeTitle(m.slate) : src.textContent;
+      const good = row.querySelector('.good');
+      good.hidden = !m.slate;
+      if (m.slate) {
+        good.classList.toggle('on', !!m.slate.good);
+        good.textContent = m.slate.good ? '★' : '☆';
+        good.disabled = !canCircle(m);
+        good.title = good.disabled ? (m.slate.good ? 'Circled take' : 'Not circled')
+          : m.slate.good ? 'Circled take (click to uncircle)' : 'Circle this take';
+      }
+      const takeEditable = !!m.slate && canEditTake(m);
+      row.querySelector('.edit').hidden = !takeEditable;
+      src.classList.toggle('editable', takeEditable);
+      if (takeEditable) src.title += ' (click to edit)';
+      const input = row.querySelector('input');
+      const editable = can('comment', m);
+      input.readOnly = !editable;
+      input.placeholder = editable ? 'Comment' : '';
+      if (document.activeElement !== input) input.value = m.comment;
+      row.querySelector('.del').hidden = !can('delete', m);
+      // Numbers count up in time order whichever way round. Move only rows
+      // that are out of place, so a focused input keeps focus.
+      if (logEl.children[at] !== row) logEl.insertBefore(row, logEl.children[at] || null);
+    });
+    for (const [key, row] of rows) {
+      if (!keep.has(key)) { row.remove(); rows.delete(key); }
+    }
+    fitSrcColumn();
+    renderLast();
+  }
+
+  function toggleGood(m){
+    if (!m || !m.slate || !canCircle(m)) return;
+    m.slate.good = !m.slate.good;
+    saveLocal();
+    renderLog();
+    if (SHARED) {
+      api('PATCH', `/api/marks/${m.id}`, { slate: { good: m.slate.good } }).catch((err) => {
+        m.slate.good = !m.slate.good;
+        renderLog();
+        toast(err.status ? err.message : 'Not saved: no connection to the host.');
+      });
+    }
+  }
+
+  // ---- last mark panel: the newest mark this device made, under Mark.
+  const lastInput = $('lastComment');
+  let lastMark = null;
+  function renderLast(){
+    const mine = marks.filter((m) => m.source === me.key);
+    const m = mine.length ? mine.reduce((a, b) => (b.at >= a.at ? b : a)) : null;
+    const panel = $('lastMark');
+    panel.hidden = !m || removedByHost;
+    if (!m) { lastMark = null; return; }
+    if (m !== lastMark && document.activeElement === lastInput) lastInput.blur();  // finish the old one
+    lastMark = m;
+    panel.classList.toggle('pending', !!m.pending);
+    paintSource(panel, m.source);
+    $('lastIdx').textContent = `#${marks.indexOf(m) + 1}`;
+    $('lastTime').textContent = m.slate ? m.slate.tc : m.time;
+    // A slate take: its label opens the take for editing, ☆ circles it.
+    const take = $('lastTake'), good = $('lastGood'), edit = $('lastEdit');
+    take.hidden = good.hidden = !m.slate;
+    edit.hidden = !m.slate || !canEditTake(m);
+    if (m.slate) {
+      take.textContent = takeLabel(m.slate);
+      take.disabled = edit.hidden;
+      take.title = takeTitle(m.slate) + (edit.hidden ? '' : ' (click to edit)');
+      good.classList.toggle('on', !!m.slate.good);
+      good.textContent = m.slate.good ? '★' : '☆';
+      good.disabled = !canCircle(m);
+      good.title = good.disabled ? (m.slate.good ? 'Circled take' : 'Not circled')
+        : m.slate.good ? 'Circled take (click to uncircle)' : 'Circle this take';
+    }
+    const editable = can('comment', m);
+    lastInput.readOnly = !editable;
+    lastInput.placeholder = editable ? 'Comment' : '';
+    lastInput.dataset.key = markKey(m);  // so updates from the host don't overwrite typing
+    if (document.activeElement !== lastInput) lastInput.value = m.comment || '';
+  }
+  $('lastTake').addEventListener('click', () => editTake(lastMark));
+  $('lastEdit').addEventListener('click', () => editTake(lastMark));
+  $('lastGood').addEventListener('click', () => toggleGood(lastMark));
+  lastInput.addEventListener('input', () => {
+    if (!lastMark || lastInput.readOnly) return;
+    lastMark.comment = lastInput.value;
+    queueComment(lastMark);
+    const row = rows.get(markKey(lastMark));
+    if (row) row.querySelector('input').value = lastInput.value;
+  });
+  lastInput.addEventListener('blur', () => {
+    if (lastMark && commentTimers.has(lastMark.id)) queueComment(lastMark, 0);
+  });
+  lastInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); lastInput.blur(); }
+  });
+
+  // ---- host panel
+  // Rows are keyed by device and updated in place, so a permission dropdown
+  // stays open while other devices connect or mark.
+  const deviceRows = new Map();
+  function makeDeviceRow(key){
+    const row = document.createElement('div');
+    row.className = 'device';
+    row.innerHTML = `
+      <button class="swatch" title="Change color" aria-label="Change color" aria-haspopup="true" aria-expanded="false"></button>
+      <span class="dinfo"><span class="dname"></span><span class="dmeta"><span class="dstatus"></span><span class="dcount"></span></span></span>
+      <select aria-label="Permission"></select>
+      <button class="dremove" title="Remove device" aria-label="Remove device">×</button>
+    `;
+    row.querySelector('.dremove').addEventListener('click', () => confirmRemove(key));
+    row.querySelector('.swatch').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openColorMenu(key, e.currentTarget);
+    });
+    const select = row.querySelector('select');
+    Object.entries(PERMISSION_LABELS).forEach(([value, label]) => select.add(new Option(label, value)));
+    select.addEventListener('change', async () => {
+      try { await api('PATCH', `/api/devices/${key}`, { permission: select.value }); }
+      catch (err) { toast(err.message); select.value = row._permission; }
+    });
+    return row;
+  }
+
+  function renderDevices(){
+    if (!SHARED || !me.isHost) return;
+    const list = $('devices');
+    // The host first (color only: it always has full control), then devices.
+    const shown = devices.filter((d) => d.isHost).concat(devices.filter((d) => !d.isHost && !d.removed));
+    const keep = new Set();
+    shown.forEach((d, i) => {
+      keep.add(d.key);
+      let row = deviceRows.get(d.key);
+      if (!row) { row = makeDeviceRow(d.key); deviceRows.set(d.key, row); }
+      const count = marks.filter((m) => m.source === d.key).length;
+      const status = row.querySelector('.dstatus');
+      status.title = d.online ? 'Connected' : 'Not connected';
+      status.classList.toggle('online', d.online);
+      row.querySelector('.dname').textContent = d.name;
+      paintSource(row, d.key);
+      row.querySelector('.swatch').title = `Color: ${d.color || 'none'} (click to change)`;
+      row.querySelector('.dcount').textContent = `${count} mark${count === 1 ? '' : 's'}`;
+      row._permission = d.permission;
+      row.querySelector('.dremove').hidden = d.isHost;
+      const select = row.querySelector('select');
+      select.hidden = d.isHost;
+      if (document.activeElement !== select) select.value = d.permission;
+      if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
+    });
+    for (const [key, row] of deviceRows) {
+      if (!keep.has(key)) { row.remove(); deviceRows.delete(key); }
+    }
+  }
+
+  // Host only: pick a device's color from Resolve's marker colors.
+  const colorMenu = $('colorMenu');
+  let colorMenuFor = null;  // {key, swatch}
+  Object.keys(COLOR_HEX).forEach((c) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.color = c;
+    b.title = c;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-label', c);
+    b.style.background = COLOR_HEX[c];
+    b.addEventListener('click', () => pickColor(c));
+    colorMenu.appendChild(b);
+  });
+  const colorButtons = [...colorMenu.children];
+
+  function openColorMenu(key, swatch){
+    if (colorMenuFor && colorMenuFor.key === key) { closeColorMenu(); return; }
+    closeColorMenu();
+    colorMenuFor = { key, swatch };
+    const current = sourceColor(key);
+    colorButtons.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.color === current)));
+    swatch.setAttribute('aria-expanded', 'true');
+    colorMenu.hidden = false;
+    // Below the swatch, kept inside the window.
+    const r = swatch.getBoundingClientRect();
+    const w = colorMenu.offsetWidth;
+    const left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8));
+    colorMenu.style.left = `${left + scrollX}px`;
+    colorMenu.style.top = `${r.bottom + 6 + scrollY}px`;
+    (colorButtons.find((b) => b.dataset.color === current) || colorButtons[0]).focus();
+  }
+
+  function closeColorMenu(refocus){
+    if (!colorMenuFor) return;
+    colorMenuFor.swatch.setAttribute('aria-expanded', 'false');
+    if (refocus) colorMenuFor.swatch.focus();
+    colorMenu.hidden = true;
+    colorMenuFor = null;
+  }
+
+  async function pickColor(color){
+    const { key } = colorMenuFor;
+    closeColorMenu(true);
+    try { await api('PATCH', `/api/devices/${key}`, { color }); }
+    catch (err) { toast(err.message); }
+  }
+
+  document.addEventListener('click', (e) => {
+    if (colorMenuFor && !colorMenu.contains(e.target)) closeColorMenu();
+  });
+  colorMenu.addEventListener('keydown', (e) => {
+    const i = colorButtons.indexOf(document.activeElement);
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (e.key === 'Escape') closeColorMenu(true);
+    else if (step) colorButtons[(i + step + colorButtons.length) % colorButtons.length].focus();
+    else { if (e.key === 'Tab') closeColorMenu(); return; }
+    e.preventDefault();
+  });
+  window.addEventListener('resize', () => closeColorMenu());
+
+  function confirmRemove(key){
+    const d = devices.find((x) => x.key === key);
+    if (!d) return;
+    const count = marks.filter((m) => m.source === key).length;
+    $('removeTitle').textContent = `Remove ${d.name}?`;
+    $('removeMarks').checked = false;
+    $('removeMarksRow').hidden = !count;
+    $('removeMarksLabel').textContent = `Also delete its ${count} mark${count === 1 ? '' : 's'}`;
+    $('removeForm').onsubmit = async () => {
+      try { await api('DELETE', `/api/devices/${key}`, { deleteMarks: $('removeMarks').checked }); }
+      catch (err) { toast(err.message); }
+    };
+    $('removeDialog').showModal();
+  }
+  $('removeCancel').addEventListener('click', () => $('removeDialog').close());
+
+  // QR code from cdnjs, loaded once; without internet only the address shows.
+  let joinUrl = '';
+  let qrLib;
+  function showJoin(url){
+    if (url === joinUrl) return;  // re-sent with every heartbeat; changes if the host changes network
+    joinUrl = url;
+    $('joinUrl').textContent = url;
+    qrLib = qrLib || new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+    qrLib.then(() => {
+      if (url !== joinUrl) return;
+      const qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      $('qr').innerHTML = qrSvg(qr);
+      $('qr').hidden = false;
+    }).catch(() => {});
+  }
+
+  // The QR in the theme's colors (--qr-*): rounded dots, and the three
+  // corner squares drawn whole in the eye color. Dark-on-light, as scanners expect.
+  function qrSvg(qr){
+    const n = qr.getModuleCount();
+    const corners = [[0, 0], [0, n - 7], [n - 7, 0]];
+    const inCorner = (r, c) => corners.some(([y, x]) => r >= y && r < y + 7 && c >= x && c < x + 7);
+    let dots = '';
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (qr.isDark(r, c) && !inCorner(r, c)) {
+          dots += `<rect x="${c + 0.04}" y="${r + 0.04}" width="0.92" height="0.92" rx="0.3"/>`;
+        }
+      }
+    }
+    const eyes = corners.map(([y, x]) => `
+      <path fill-rule="evenodd" d="M${x + 1.6},${y}h3.8a1.6,1.6 0 0 1 1.6,1.6v3.8a1.6,1.6 0 0 1 -1.6,1.6h-3.8a1.6,1.6 0 0 1 -1.6,-1.6v-3.8a1.6,1.6 0 0 1 1.6,-1.6z
+        M${x + 2},${y + 1}h3a1,1 0 0 1 1,1v3a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-3a1,1 0 0 1 1,-1z"/>
+      <rect x="${x + 2}" y="${y + 2}" width="3" height="3" rx="0.8"/>`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code for the join address">
+      <g class="ink">${dots}</g><g class="eye">${eyes}</g></svg>`;
+  }
+
+  // ---- export
+  // The production's title names the page and the exports; Heliograph until one is set.
+  function productionName(){ return String(slate.prod || '').trim() || 'Heliograph'; }
+
+  // Local time with its UTC offset, safe for a file name: 2026-11-26_15-10-57-644_UTC-0500.
+  function fileStamp(d){
+    const p = (n, w = 2) => String(n).padStart(w, '0');
+    const off = -d.getTimezoneOffset();
+    const zone = `UTC${off < 0 ? '-' : '+'}${p(Math.floor(Math.abs(off) / 60))}${p(Math.abs(off) % 60)}`;
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_`
+      + `${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}-${p(d.getMilliseconds(), 3)}_${zone}`;
+  }
+
+  function csvText(value){ return `"${String(value).replace(/"/g, '""')}"`; }
+
+  function download(lines){
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${productionName().replace(/[\\/:*?"<>|]+/g, '-')}-log-${fileStamp(new Date())}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // Unchanged file-mode format: what Carrier Pigeon has always read.
+  // With slate takes in the log, a wider format: Timestamp is the clap to the
+  // millisecond, Name the take (Carrier Pigeon names the marker after it and
+  // ignores the other columns), and the slate fields for Trench.
+  // Replays: when the take's sound was replayed (Replay sound), to the ms.
+  const SLATE_HEAD = 'Timestamp,Name,Comment,Scene,Shot,Take,Roll,Camera,Good,TC,FPS,Seq,MOS,Production,IntExt,DayNight,Director,Operator,Replays';
+  function slateCells(m, comment){
+    const s = m.slate;
+    if (!s) return [m.time, csvText(comment), '""', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
+    return [
+      wallText(m.at, true), csvText(takeLabel(s)), csvText(comment),
+      csvText(s.scene), csvText(s.shot || ''), s.take, csvText(s.roll), csvText(s.cam), s.good ? 'Yes' : '',
+      s.tc, s.fps, s.seq, s.mos ? 'Yes' : '', csvText(s.prod || ''), csvText(s.intExt || ''), csvText(s.dayNight || ''),
+      csvText(s.director || ''), csvText(s.operator || ''),
+      csvText((s.replays || []).map((r) => wallText(r, true)).join('; ')),
+    ];
+  }
+
+  function exportSimple(){
+    if (!marks.some((m) => m.slate)) {
+      const lines = ['Timestamp,Comment'];
+      marks.forEach((m) => lines.push(`${m.time},${csvText(m.comment || '')}`));
+      download(lines);
+      return;
+    }
+    const lines = [SLATE_HEAD];
+    marks.forEach((m) => lines.push(slateCells(m, m.comment || '').join(',')));
+    download(lines);
+  }
+
+  function openExport(){
+    const sources = [...new Set(marks.map((m) => m.source))]
+      .sort((a, b) => (a === 'host' ? -1 : b === 'host' ? 1 : sourceName(a).localeCompare(sourceName(b))));
+    // Each source's own color; change one here to use another for this export.
+    const colors = {};
+    sources.forEach((s) => { colors[s] = MARKER_FOR[sourceColor(s)] || 'Blue'; });
+
+    const opts = store.get('ts.exportOptions', { color: false, prefix: true });
+    $('optColor').checked = !!opts.color;
+    $('optPrefix').checked = opts.prefix !== false;
+
+    const list = $('srcList');
+    list.innerHTML = '';
+    sources.forEach((s) => {
+      const count = marks.filter((m) => m.source === s).length;
+      const row = document.createElement('div');
+      row.className = 'src-row';
+      row.innerHTML = `
+        <label><input type="checkbox" checked><span class="sname"></span><span class="dcount"></span></label>
+        <select aria-label="Marker color"></select>
+      `;
+      row.dataset.source = s;
+      paintSource(row, s);
+      row.querySelector('.sname').textContent = sourceName(s);
+      row.querySelector('.dcount').textContent = count;
+      const select = row.querySelector('select');
+      MARKER_COLORS.forEach((c) => select.add(new Option(c, c, false, c === colors[s])));
+      list.appendChild(row);
+    });
+    updateExportDialog();
+    $('exportDialog').showModal();
+  }
+
+  function exportRows(){ return [...$('srcList').querySelectorAll('.src-row')]; }
+
+  function updateExportDialog(){
+    const color = $('optColor').checked;
+    exportRows().forEach((r) => { r.querySelector('select').hidden = !color; });
+    $('exportGo').disabled = !exportRows().some((r) => r.querySelector('input').checked);
+  }
+
+  function exportShared(){
+    const color = $('optColor').checked;
+    const prefix = $('optPrefix').checked;
+    const chosen = new Map();
+    exportRows().forEach((r) => {
+      if (r.querySelector('input').checked) chosen.set(r.dataset.source, r.querySelector('select').value);
+    });
+    store.set('ts.exportOptions', { color, prefix });
+
+    // With slate takes among them, the wide slate format plus Source (and Color).
+    const picked = marks.filter((m) => chosen.has(m.source));
+    const wide = picked.some((m) => m.slate);
+    const head = wide ? `${SLATE_HEAD},Source` : 'Timestamp,Comment,Source';
+    const lines = [color ? `${head},Color` : head];
+    picked.forEach((m) => {
+      const name = sourceName(m.source);
+      let comment = m.comment || '';
+      if (prefix && m.source !== 'host') comment = `[${name}] ${comment}`.trim();
+      const cells = wide ? slateCells(m, comment) : [m.time, csvText(comment)];
+      cells.push(csvText(name));
+      if (color) cells.push(chosen.get(m.source));
+      lines.push(cells.join(','));
+    });
+    download(lines);
+  }
+
+  exportBtn.addEventListener('click', () => {
+    if (!marks.length || !can('export')) return;
+    if (SHARED) openExport(); else exportSimple();
+  });
+  $('optColor').addEventListener('change', updateExportDialog);
+  $('srcList').addEventListener('change', updateExportDialog);
+  $('srcAll').addEventListener('click', () => {
+    exportRows().forEach((r) => { r.querySelector('input').checked = true; });
+    updateExportDialog();
+  });
+  $('srcNone').addEventListener('click', () => {
+    exportRows().forEach((r) => { r.querySelector('input').checked = false; });
+    updateExportDialog();
+  });
+  $('exportCancel').addEventListener('click', () => $('exportDialog').close());
+  $('exportForm').addEventListener('submit', () => exportShared());
+
+  // ---- slate
+  // A phone or tablet held up to camera. Mark schedules a "clap" LEAD_MS
+  // ahead, so the coded flash and the sound can start on the same instant:
+  //   picture: PREAMBLE, then the take's sequence number (SEQ_BITS, most
+  //            significant first) and an even-parity bit, one bit per UNIT_MS,
+  //            the whole slate white with black text (1) or black with white
+  //            text (0), the clap time frozen on it. The sync point is the
+  //            start of the first white.
+  //   sound:   the same blocks as tones, TONE_HZ[1] for a 1 and TONE_HZ[0] for
+  //            a 0, so a recorder on its own can be matched to the take and
+  //            synced; the sync point is the start of the first tone. Blocks
+  //            this long ride out room echo, which smeared LTC beyond reading.
+  // The sound offset moves the sound against the flash (calibration).
+  // Sequence numbers run 1..1023 (0 is never sent).
+  const LEAD_MS = 250;
+  const UNIT_MS = 125;
+  const PREAMBLE = [1, 1, 0];
+  // A replayed sound (Replay sound) starts high, low, high instead, so Trench
+  // can tell it from the clap and line it up to the replay's logged time.
+  const REPLAY_PREAMBLE = [1, 0, 1];
+  const SEQ_BITS = 10;
+  // A musical fifth (E5 and B5), easier on the ear than two shrill beeps, and
+  // not harmonics of each other, so a speaker's distortion of one isn't the
+  // other. Where the tone changes it glides there over GLIDE_MS; Trench
+  // reads each block well after that.
+  const TONE_HZ = [660, 990];
+  const GLIDE_MS = 12;
+
+  const SLATE_DEFAULTS = {
+    prod: '', director: '', scene: '1', shot: '', take: 1, cam: 'A', fps: '24',
+    intExt: '', dayNight: '', mos: false, autoTake: true, offsetMs: 0, seq: 0,
+    rolls: {}, ops: {},  // per camera: its roll, its operator
+  };
+  // With server.py, these are shared by every device (one take count for the
+  // whole set, each camera's roll and operator) and the host hands out code
+  // numbers; each slate device keeps which camera it's slating and its sound
+  // offset. Opened as a file, all are this tab's.
+  const SHARED_SLATE_KEYS = ['prod', 'director', 'scene', 'shot', 'take', 'fps', 'intExt', 'dayNight', 'mos',
+    'autoTake', 'rolls', 'ops'];
+  const DEVICE_SLATE_KEYS = ['cam', 'offsetMs'];
+
+  // A camera's roll: as set, or A001 / B001 ... for a lettered camera.
+  function rollFor(cam){
+    const set = slate.rolls && slate.rolls[cam];
+    if (set != null) return set;
+    return /^[A-Z]$/.test(cam || '') ? `${cam}001` : '';
+  }
+  function opFor(cam){ return (slate.ops && slate.ops[cam]) || ''; }
+  function setCamField(kind, cam, value){
+    setSlate(kind, { ...(slate[kind] || {}), [cam]: value });
+  }
+  function pick(obj, keys){
+    const out = {};
+    keys.forEach((k) => { if (obj && k in obj) out[k] = obj[k]; });
+    return out;
+  }
+  function loadSlate(){
+    if (SHARED) return { ...SLATE_DEFAULTS, rolls: {}, ops: {}, ...pick(store.get('ts.slateDevice', {}), DEVICE_SLATE_KEYS) };
+    const s = { ...SLATE_DEFAULTS, rolls: {}, ops: {}, ...store.get('ts.slate', {}) };
+    // Saved before rolls were per camera: that roll was this camera's.
+    if (s.roll && !Object.keys(s.rolls || {}).length) s.rolls = { [s.cam || 'A']: s.roll };
+    delete s.roll;
+    return s;
+  }
+  let slate = loadSlate();
+  function saveSlate(){
+    if (SHARED) store.set('ts.slateDevice', pick(slate, DEVICE_SLATE_KEYS));
+    else store.set('ts.slate', slate);
+  }
+
+  // Shared changes not yet confirmed: sent together, and kept over the host's
+  // older copy until it answers, so typing isn't undone by a broadcast.
+  let slatePending = {};
+  let slateTimer;
+  function sendSlate(delay = 400){
+    clearTimeout(slateTimer);
+    slateTimer = setTimeout(async () => {
+      const changes = slatePending;
+      if (!Object.keys(changes).length) return;
+      try {
+        applyServerSlate(await api('PATCH', '/api/slate', changes));
+      } catch (err) {
+        toast(err.status ? err.message : 'Slate not saved: no connection to the host.');
+      }
+      // Anything typed meanwhile stays pending for the next send.
+      Object.keys(changes).forEach((k) => { if (slatePending[k] === changes[k]) delete slatePending[k]; });
+      renderSlateFields();
+    }, delay);
+  }
+  function applyServerSlate(s){
+    if (!s) return;
+    Object.assign(slate, pick(s, SHARED_SLATE_KEYS), slatePending);
+    renderSlateFields();
+  }
+  // The shared slate: the host always; other devices with comment or full
+  // permission, unless the host has locked it.
+  function canEditSlate(){
+    if (!SHARED || me.isHost) return true;
+    return !slateLocked && (me.permission === 'comment' || me.permission === 'full');
+  }
+
+  // Flash code numbers: the next one this device holds that it hasn't used.
+  const usedSeqs = new Set();
+  let lastSeq = 0;
+  function nextSeq(){
+    if (!SHARED) return (slate.seq % 1023) + 1;
+    const held = (me.seqs || []).find((n) => !usedSeqs.has(n));
+    // All held codes used while offline: carry on, at the risk of repeating one.
+    return held || (lastSeq % 1023) + 1;
+  }
+  // The host hands out codes only to open slates (so after a reset the slate
+  // in use starts at code 1): ask when the slate opens or runs out.
+  let askingSeqs = false;
+  async function askForSeqs(){
+    if (!SHARED || !slateOpen || askingSeqs || removedByHost || !me.key || !can('add')) return;
+    if ((me.seqs || []).some((n) => !usedSeqs.has(n))) return;
+    askingSeqs = true;
+    try {
+      me = await api('POST', '/api/seqs');
+      forgetSentSeqs();
+    } catch {
+      // Offline: nextSeq() carries on from the last code until the host answers.
+    } finally {
+      askingSeqs = false;
+    }
+  }
+
+  // Once the host has taken a code back, it's no longer this device's to skip.
+  function forgetSentSeqs(){
+    const held = new Set(me.seqs || []);
+    [...usedSeqs].forEach((n) => { if (!held.has(n)) usedSeqs.delete(n); });
+  }
+
+  // Scene 12, shot A, take 3 is "12A-3".
+  function takeLabel(s){ return `${s.scene}${s.shot || ''}-${s.take}`; }
+  function cleanShot(v){ return String(v || '').replace(/\s+/g, '').toUpperCase().slice(0, 4); }
+  function takeTitle(s){
+    return `Scene ${s.scene}${s.shot ? `, shot ${s.shot}` : ''}, take ${s.take}, roll ${s.roll}, camera ${s.cam}${s.good ? ', circled' : ''}`;
+  }
+  // The frame digits count whole frames: 23.976 counts as 24, 29.97 as 30 (non-drop).
+  function nominalFps(fps){ return Math.round(parseFloat(fps)) || 24; }
+
+  // The host's time of day at an epoch-ms instant.
+  function dayParts(atMs){
+    const off = hostOffsetMin == null ? -new Date(atMs).getTimezoneOffset() : hostOffsetMin;
+    const d = new Date(atMs + off * 60000);
+    return { h: d.getUTCHours(), m: d.getUTCMinutes(), s: d.getUTCSeconds(), ms: d.getUTCMilliseconds() };
+  }
+  function tcAt(atMs, fps){
+    const p = dayParts(atMs);
+    const n = nominalFps(fps);
+    return { ...p, f: Math.min(n - 1, Math.floor(p.ms * n / 1000)) };
+  }
+  function tcText(t){ return `${pad(t.h)}:${pad(t.m)}:${pad(t.s)}:${pad(t.f)}`; }
+  function wallText(atMs, withMs){
+    const p = dayParts(atMs);
+    const base = `${pad(p.h)}:${pad(p.m)}:${pad(p.s)}`;
+    return withMs ? `${base}.${String(p.ms).padStart(3, '0')}` : base;
+  }
+
+  // -- settings
+  const slateInputs = {
+    prod: $('sProd'), director: $('sDirector'), scene: $('sScene'), shot: $('sShot'), take: $('sTake'), cam: $('sCam'),
+    fps: $('sFps'), intExt: $('sIntExt'), dayNight: $('sDayNight'), offsetMs: $('sOffset'),
+  };
+
+  function setSlate(key, value){
+    const shared = SHARED && SHARED_SLATE_KEYS.includes(key);
+    if (shared && !canEditSlate()) { renderSlateFields(); return; }
+    if ((key === 'scene' || key === 'shot') && value !== slate[key]) {  // a new setup starts at take 1
+      slate.take = 1;
+      if (shared) slatePending.take = 1;
+    }
+    slate[key] = value;
+    saveSlate();
+    renderSlateFields();
+    if (shared) {
+      slatePending[key] = value;
+      sendSlate(['take', 'mos', 'autoTake'].includes(key) || slateInputs[key]?.tagName === 'SELECT' ? 0 : 400);
+    }
+  }
+
+  Object.entries(slateInputs).forEach(([key, el]) => {
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      let v = el.value;
+      if (key === 'take') v = Math.max(1, parseInt(v, 10) || 1);
+      else if (key === 'offsetMs') v = Number(v) || 0;
+      else if (key === 'shot') v = cleanShot(v);
+      else if (el.tagName !== 'SELECT') v = v.trim();
+      setSlate(key, v);
+    });
+  });
+  $('sMos').addEventListener('change', () => setSlate('mos', $('sMos').checked));
+  $('sAutoTake').addEventListener('change', () => setSlate('autoTake', $('sAutoTake').checked));
+
+  function renderSlateFields(){
+    Object.entries(slateInputs).forEach(([key, el]) => {
+      if (document.activeElement !== el) el.value = slate[key];
+    });
+    $('sMos').checked = !!slate.mos;
+    $('sAutoTake').checked = slate.autoTake !== false;
+    document.title = `Take Log — ${productionName()}`;
+    // While a take's code plays, the slate keeps showing that take: the next
+    // one appears only once it's slated.
+    const v = heldSlate || slate;
+    $('slProd').textContent = v.prod;
+    $('slDate').textContent = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    $('slRoll').textContent = rollFor(v.cam) || '—';
+    $('slScene').textContent = v.scene || '—';
+    $('slShot').textContent = v.shot || '—';
+    $('slTake').textContent = v.take;
+    $('slCam').textContent = v.cam || '—';
+    fitSlateValues();
+    const op = opFor(v.cam);
+    $('slMeta').textContent = [v.director && `DIR ${v.director}`, op && `OP ${op}`,
+      v.intExt, v.dayNight, `${v.fps} FPS`, v.mos ? 'MOS' : '']
+      .filter(Boolean).join('   ·   ');
+    const locked = !canEditSlate();
+    renderCamRows(locked);
+    SHARED_SLATE_KEYS.forEach((k) => { if (slateInputs[k]) slateInputs[k].disabled = locked; });
+    $('sMos').disabled = locked;
+    $('sAutoTake').disabled = locked;
+    ['slRollBtn', 'slSceneBtn', 'slShotBtn', 'slTakeBtn'].forEach((id) => { $(id).disabled = locked || clapBusy; });
+    // + and − go away altogether while the host has the slate locked.
+    ['slSceneUp', 'slSceneDown', 'slShotUp', 'slShotDown', 'slTakeUp', 'slTakeDown'].forEach((id) => {
+      $(id).hidden = locked;
+      $(id).disabled = clapBusy;
+    });
+    document.querySelectorAll('.step-btn').forEach((b) => { b.hidden = locked; });
+    $('slClap').disabled = clapBusy || !can('add');
+    $('slReplay').disabled = clapBusy || !can('add') || !lastOwnTake();
+  }
+
+  // Roll and operator for each camera: one pair for a single camera (this
+  // slate's), or a pair per camera of the set (A, B, ...). Rebuilt only when
+  // the cameras change, so typing keeps its place.
+  let camRowKeys = '';
+  function renderCamRows(locked){
+    const box = $('camRows');
+    const keys = cams > 1 ? camLetters() : [slate.cam || 'A'];
+    if (keys.join('|') !== camRowKeys) {
+      camRowKeys = keys.join('|');
+      box.innerHTML = '';
+      keys.forEach((cam) => {
+        const suffix = cams > 1 ? ` ${cam}` : '';
+        [['rolls', `Roll${suffix}`, 'characters'], ['ops', `Operator${suffix}`, 'words']].forEach(([kind, label, caps]) => {
+          const l = document.createElement('label');
+          l.textContent = label + ' ';
+          const input = document.createElement('input');
+          Object.assign(input, { type: 'text', autocomplete: 'off', autocapitalize: caps });
+          input.dataset.kind = kind;
+          input.dataset.cam = cam;
+          input.addEventListener('input', () => setCamField(kind, cam, input.value.trim()));
+          l.appendChild(input);
+          box.appendChild(l);
+        });
+      });
+    }
+    box.querySelectorAll('input').forEach((input) => {
+      const value = input.dataset.kind === 'rolls' ? rollFor(input.dataset.cam) : opFor(input.dataset.cam);
+      if (document.activeElement !== input) input.value = value;
+      input.disabled = locked;
+    });
+  }
+
+  // -- edit a logged take: whoever may comment on it (full control, or the
+  // device that made it). The clap time, timecode grid and code number stay
+  // as recorded, since the flash and the tones carry them.
+  let editingTake = null;
+  function canEditTake(m){ return !!m.slate && (SHARED ? !!m.id && can('comment', m) : me.isHost); }
+  function canCircle(m){ return !!m.slate && (!SHARED || (!!m.id && can('comment', m))); }
+  function editTake(m){
+    if (!m || !m.slate || !canEditTake(m)) return;
+    editingTake = m;
+    const s = m.slate;
+    $('takeTitle').textContent = `Edit take ${takeLabel(s)}`;
+    $('takeSub').textContent = `Clap ${s.tc}${s.seq ? ` · code ${s.seq}` : ''}. The clap time and code stay as recorded.`;
+    $('tProd').value = s.prod || '';
+    $('tDirector').value = s.director || '';
+    $('tRoll').value = s.roll || '';
+    $('tOperator').value = s.operator || '';
+    $('tScene').value = s.scene || '';
+    $('tShot').value = s.shot || '';
+    $('tTake').value = s.take;
+    $('tCam').value = s.cam || '';
+    $('tFps').value = s.fps;
+    $('tIntExt').value = s.intExt || '';
+    $('tDayNight').value = s.dayNight || '';
+    $('tMos').checked = !!s.mos;
+    $('tGood').checked = !!s.good;
+    $('takeDialog').showModal();
+  }
+  $('takeForm').addEventListener('submit', () => {
+    const m = editingTake;
+    editingTake = null;
+    if (!m || !marks.includes(m)) return;
+    const s = m.slate;
+    const changes = {
+      prod: $('tProd').value.trim(), director: $('tDirector').value.trim(),
+      roll: $('tRoll').value.trim(), operator: $('tOperator').value.trim(), scene: $('tScene').value.trim(),
+      shot: cleanShot($('tShot').value), take: Math.max(1, parseInt($('tTake').value, 10) || 1), cam: $('tCam').value.trim(),
+      fps: $('tFps').value, intExt: $('tIntExt').value, dayNight: $('tDayNight').value,
+      mos: $('tMos').checked, good: $('tGood').checked,
+    };
+    const before = { ...s };
+    // A different frame rate puts the clap on a different frame number.
+    if (changes.fps !== s.fps) s.tc = tcText(tcAt(m.at, changes.fps));
+    Object.assign(s, changes);
+    saveLocal();
+    renderLog();
+    if (SHARED) {
+      api('PATCH', `/api/marks/${m.id}`, { slate: changes }).catch((err) => {
+        m.slate = before;
+        renderLog();
+        toast(err.status ? err.message : 'Take not saved: no connection to the host.');
+      });
+    }
+  });
+  $('takeCancel').addEventListener('click', () => { editingTake = null; $('takeDialog').close(); });
+
+  // Tap a slate field to type it.
+  const FIELD_ASK = {
+    roll: { title: 'Roll', caps: 'characters' },
+    scene: { title: 'Scene', sub: 'A new scene starts again at take 1.', caps: 'characters' },
+    shot: { title: 'Shot letter', sub: 'Blank for none. A new shot starts again at take 1.', caps: 'characters', max: 4 },
+    take: { title: 'Take', numeric: true },
+    cam: { title: 'Camera', caps: 'characters' },
+  };
+  let fieldKey = null;
+  function askSlate(key){
+    const f = FIELD_ASK[key];
+    const input = $('fieldInput');
+    fieldKey = key;
+    $('fieldTitle').textContent = f.title;
+    $('fieldSub').textContent = f.sub || '';
+    $('fieldSub').hidden = !f.sub;
+    input.value = key === 'roll' ? rollFor(slate.cam) : slate[key] ?? '';
+    if (key === 'roll') { $('fieldSub').textContent = `Camera ${slate.cam || 'A'}`; $('fieldSub').hidden = false; }
+    input.inputMode = f.numeric ? 'numeric' : 'text';
+    input.autocapitalize = f.caps || 'off';
+    input.maxLength = f.max || 40;
+    input.style.textTransform = key === 'shot' ? 'uppercase' : '';
+    $('fieldDialog').showModal();
+    input.select();
+  }
+  $('fieldForm').addEventListener('submit', () => {
+    const key = fieldKey, v = $('fieldInput').value;
+    fieldKey = null;
+    if (!key) return;
+    if (key === 'take') { const n = parseInt(v, 10); if (n >= 1) setSlate('take', n); return; }
+    if (key === 'roll') { setCamField('rolls', slate.cam, v.trim()); return; }  // this camera's roll
+    setSlate(key, key === 'shot' ? cleanShot(v) : v.trim());
+  });
+  $('fieldCancel').addEventListener('click', () => { fieldKey = null; $('fieldDialog').close(); });
+
+  // + and −: the scene's leading number (12 -> 13, "12 PU" -> "13 PU"), and
+  // the shot letter in spreadsheet-column order: none, A ... Z, AA, AB ...
+  function stepScene(d){
+    const m = /^(\d+)(.*)$/.exec(slate.scene || '');
+    if (!m) { toast('The scene doesn’t start with a number: tap it to type one.'); return; }
+    setSlate('scene', String(Math.max(1, parseInt(m[1], 10) + d)) + m[2]);
+  }
+  function shotNumber(s){
+    let n = 0;
+    for (const c of s) n = n * 26 + (c.charCodeAt(0) - 64);
+    return n;
+  }
+  function shotLetters(n){
+    let s = '';
+    for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s;
+    return s;
+  }
+  function stepShot(d){
+    const shot = slate.shot || '';
+    if (!/^[A-Z]*$/.test(shot)) { toast('The shot isn’t letters: tap it to type one.'); return; }
+    const next = shotLetters(Math.max(0, shotNumber(shot) + d));
+    if (next.length <= 4) setSlate('shot', next);
+  }
+  ['roll', 'scene', 'shot', 'take'].forEach((key) => {
+    $(`sl${key[0].toUpperCase()}${key.slice(1)}Btn`).addEventListener('click', () => askSlate(key));
+  });
+  // CAM: with several cameras a tap steps to the next one; otherwise type it.
+  $('slCamBtn').addEventListener('click', () => (cams > 1 ? nextCam() : askSlate('cam')));
+  $('slSceneUp').addEventListener('click', () => stepScene(1));
+  $('slSceneDown').addEventListener('click', () => stepScene(-1));
+  $('slShotUp').addEventListener('click', () => stepShot(1));
+  $('slShotDown').addEventListener('click', () => stepShot(-1));
+  $('slTakeUp').addEventListener('click', () => setSlate('take', slate.take + 1));
+  $('slTakeDown').addEventListener('click', () => setSlate('take', Math.max(1, slate.take - 1)));
+  // The same + and − in the slate settings.
+  document.querySelectorAll('.step-btn').forEach((b) => b.addEventListener('click', () => {
+    const d = Number(b.dataset.d);
+    if (b.dataset.step === 'scene') stepScene(d);
+    else if (b.dataset.step === 'shot') stepShot(d);
+    else setSlate('take', Math.max(1, slate.take + d));
+  }));
+
+  // -- the full-screen view
+  let slateOpen = false;
+  let slateLast = '';   // what the last clap did
+  let soundWarn = '';   // the last clap's sound didn't go as planned
+  let freeze = null;    // {from, until, text}: the clap time, held while the code plays
+
+  function slateIsOpen(){ return slateOpen; }
+  // After a reset, "Logged 1A-4 (code 28)" describes a take that's gone.
+  function forgetLastClap(){
+    slateLast = '';
+    soundWarn = '';
+    renderNote();
+  }
+
+  function renderNote(){
+    const el = $('slNote');
+    el.textContent = [soundWarn, slateLast].filter(Boolean).join('   ·   ');
+    el.classList.toggle('warn', !!soundWarn);
+  }
+
+  // A value too wide for its box (a roll like "A001_B", a camera like "B CAM")
+  // is drawn smaller until it fits, rather than cut off. Below a third of the
+  // usual size it's cut off with "…" after all.
+  // The timecode too: its CSS size guesses the width from the whole screen,
+  // but an iPhone on its side pads the slate for the notch (and the font
+  // can differ), so measure what's really there and shrink it to fit.
+  function fitSlateValues(){
+    if ($('slate').hidden) return;  // nothing to measure
+    const tc = $('slTc');
+    tc.style.fontSize = '';
+    if (tc.clientWidth > 0 && tc.scrollWidth > tc.clientWidth) {
+      const base = parseFloat(getComputedStyle(tc).fontSize);
+      tc.style.fontSize = `${base * tc.clientWidth / tc.scrollWidth * 0.98}px`;
+    }
+    document.querySelectorAll('.sf .sv').forEach((el) => {
+      el.style.fontSize = '';
+      const room = el.parentElement.clientWidth - 8;
+      if (room <= 0 || el.scrollWidth <= room) return;
+      const base = parseFloat(getComputedStyle(el).fontSize);
+      el.style.fontSize = `${Math.max(base / 3, base * room / el.scrollWidth)}px`;
+    });
+  }
+  window.addEventListener('resize', fitSlateValues);
+  if (document.fonts) document.fonts.ready.then(fitSlateValues);  // widths change once fonts arrive
+
+  function openSlate(){
+    slateOpen = true;
+    $('slate').hidden = false;
+    renderSlateFields();
+    askForSeqs();
+    ensureAudio();  // inside the tap, so iPhones let it play later
+    const el = document.documentElement;
+    const fs = el.requestFullscreen || el.webkitRequestFullscreen;
+    try {
+      const p = fs && fs.call(el);
+      if (p && p.then) p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
+    } catch {}
+    renderNote();
+    requestAnimationFrame(drawSlate);
+  }
+
+  function closeSlate(){
+    slateOpen = false;
+    $('slate').hidden = true;
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if ((document.fullscreenElement || document.webkitFullscreenElement) && exit) {
+      try { const p = exit.call(document); if (p && p.catch) p.catch(() => {}); } catch {}
+    }
+  }
+
+  function drawSlate(){
+    if (!slateOpen) return;
+    const el = $('slTc');
+    const now = performance.now();
+    // Written only when it changes (about 24 times a second, not every screen
+    // refresh): redrawing text this big each frame keeps older laptops busy.
+    let text;
+    if (freeze && now >= freeze.from && now < freeze.until) {
+      text = freeze.text;
+      el.classList.add('frozen');
+    } else {
+      if (freeze && now >= freeze.until) freeze = null;
+      el.classList.remove('frozen');
+      text = tcText(tcAt(Date.now() + skewMs, slate.fps));
+    }
+    if (el.textContent !== text) el.textContent = text;
+    requestAnimationFrame(drawSlate);
+  }
+
+  $('slateOpen').addEventListener('click', openSlate);
+  $('slClose').addEventListener('click', closeSlate);
+  $('slReplay').addEventListener('click', () => replaySound());
+  // Any touch on the open slate asks for paused sound back (only a touch
+  // may, on iOS), so after the phone wakes it's usually running before Mark.
+  for (const type of ['pointerup', 'touchend']) {
+    $('slate').addEventListener(type, () => { if (slateOpen && audioCtx) ensureAudio(); }, { passive: true });
+  }
+  // Coming back to the page: try without a touch too (some browsers allow it).
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && slateOpen && audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+  });
+
+  // Timestamp mode (the default) is the plain marker; slate mode adds the film
+  // slate. The host decides: with server.py every device follows the host's
+  // choice; opened as a file, this tab is the host and remembers it.
+  let slateMode = SHARED ? false : !!store.get('ts.slateMode', false);
+  // Also the host's: lock the shared slate so only the host changes it, and
+  // how many cameras (A, B, ...) are slated for each take.
+  let slateLocked = false;
+  let cams = SHARED ? 1 : Math.max(1, Math.min(8, Number(store.get('ts.cams', 1)) || 1));
+  function applyMode(m){
+    if ('slateMode' in m) slateMode = !!m.slateMode;
+    if ('slateLocked' in m) slateLocked = !!m.slateLocked;
+    if ('cams' in m) cams = Math.max(1, Math.min(8, Number(m.cams) || 1));
+    // Pending changes from before the lock would only be refused.
+    if (slateLocked && !me.isHost) slatePending = {};
+    if (!slateMode && slateOpen) closeSlate();
+    applyPermissions();
+  }
+  async function sendMode(changes){
+    if (!SHARED) {
+      if ('slateMode' in changes) store.set('ts.slateMode', changes.slateMode);
+      if ('cams' in changes) store.set('ts.cams', changes.cams);
+      applyMode(changes);
+      return;
+    }
+    if (!me.isHost) return;
+    const was = { slateMode, slateLocked, cams };
+    applyMode(changes);
+    try { await api('PATCH', '/api/mode', changes); }
+    catch (err) {
+      applyMode(was);
+      toast(err.status ? err.message : 'Not changed: no connection to the host.');
+    }
+  }
+  function setSlateMode(on){ sendMode({ slateMode: on }); }
+  $('sCams').addEventListener('change', () => sendMode({ cams: Number($('sCams').value) }));
+
+  // With several cameras, each Mark of the set slates the same take; the
+  // last camera's Mark moves the take on (a typed camera name counts as last).
+  function camLetters(){ return Array.from({ length: cams }, (_, i) => String.fromCharCode(65 + i)); }
+  function endsTake(cam){ return !camLetters().slice(0, -1).includes(String(cam || '').trim().toUpperCase()); }
+  function nextCam(){
+    const letters = camLetters();
+    const i = letters.indexOf(String(slate.cam || '').trim().toUpperCase());
+    setSlate('cam', letters[(i + 1) % letters.length]);  // not in the set: start at A
+  }
+  $('slateModeBtn').addEventListener('click', () => setSlateMode(true));
+  $('timestampModeBtn').addEventListener('click', () => setSlateMode(false));
+  $('slateLock').addEventListener('change', () => {
+    if (SHARED && me.isHost) sendMode({ slateLocked: $('slateLock').checked });
+  });
+  $('slClap').addEventListener('click', () => clap());
+
+  // -- sound
+  let audioCtx = null;
+  let audioUnlocked = false;
+  function ensureAudio(){
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}  // iPhone: ignore the silent switch
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC({ latencyHint: 'interactive' });
+    }
+    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+    if (!audioUnlocked) {  // a silent sample played during the tap unlocks iOS audio
+      const src = audioCtx.createBufferSource();
+      src.buffer = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+      src.connect(audioCtx.destination);
+      src.start();
+      audioUnlocked = true;
+    }
+    return audioCtx;
+  }
+
+  // The audio-clock time whose sample leaves the speaker at performance.now() === perfMs.
+  function ctxTimeFor(ctx, perfMs){
+    const ts = ctx.getOutputTimestamp && ctx.getOutputTimestamp();
+    if (ts && ts.performanceTime) return ts.contextTime + (perfMs - ts.performanceTime) / 1000;
+    return ctx.currentTime + (perfMs - performance.now()) / 1000 - (ctx.outputLatency || ctx.baseLatency || 0);
+  }
+
+  // iOS pauses a page's sound while the phone sleeps or another app has the
+  // speaker, and asking for it back (ensureAudio, in a tap) takes a moment.
+  // Sound scheduled before it's back comes out late or not at all, out of
+  // step with the flash, so a clap waits for it (soundReady).
+  const SOUND_WAIT_MS = 1200;  // then the clap goes ahead without sound
+  const SOUND_LIVE_MS = 250;   // an output timestamp older than this is from before a pause
+
+  // true: the audio clock is running and its output timestamp is current.
+  // false: it isn't. null: this browser has no output timestamp to tell by.
+  function soundLive(ctx){
+    if (ctx.state !== 'running') return false;
+    const ts = ctx.getOutputTimestamp && ctx.getOutputTimestamp();
+    if (!ts) return null;
+    return !!ts.performanceTime && Math.abs(performance.now() - ts.performanceTime) < SOUND_LIVE_MS;
+  }
+
+  // Resolves true once the audio clock has been running for two checks in a
+  // row, false if that doesn't happen within SOUND_WAIT_MS.
+  function soundReady(ctx){
+    if (soundLive(ctx) === true) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const until = performance.now() + SOUND_WAIT_MS;
+      let last = null, good = 0;
+      const check = () => {
+        const running = ctx.state === 'running';
+        const ok = running && last !== null && ctx.currentTime > last && soundLive(ctx) !== false;
+        last = running ? ctx.currentTime : null;
+        good = ok ? good + 1 : 0;
+        if (good >= 2) resolve(true);
+        else if (performance.now() >= until) resolve(false);
+        else setTimeout(check, 20);
+      };
+      check();
+    });
+  }
+
+  // After the sound played: true if the audio clock stalled or stopped since
+  // it was scheduled, so the sound didn't come out when the flash did. when is
+  // the context time it was started at, for the speaker time perfMs.
+  function soundSlipped(ctx, perfMs, when, fps){
+    if (soundLive(ctx) === false) return true;  // stopped, or still stalled
+    return Math.abs(ctxTimeFor(ctx, perfMs) - when) > 1 / (Number(fps) || 24);
+  }
+
+  // The code as sound, block for block with the flash: the high tone for a 1,
+  // the low one for a 0. Sample 0 is the clap, and starts at once (no glide
+  // into the first block). The phase runs on across blocks, so the tone
+  // changes without clicks.
+  function makeCodeSound(ctx, bits){
+    const sr = ctx.sampleRate;
+    const block = UNIT_MS / 1000 * sr;
+    const glide = GLIDE_MS / 1000 * sr;
+    const len = Math.round(bits.length * block);
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    const attack = Math.max(1, Math.round(sr * 0.0005));
+    const release = Math.max(1, Math.round(sr * 0.003));
+    let phase = 0;
+    for (let i = 0; i < len; i++) {
+      const k = Math.min(bits.length - 1, Math.floor(i / block));
+      let hz = TONE_HZ[bits[k]];
+      const into = i - k * block;
+      if (k > 0 && bits[k] !== bits[k - 1] && into < glide) {
+        const t = into / glide, ease = t * t * (3 - 2 * t);
+        hz = TONE_HZ[bits[k - 1]] + (hz - TONE_HZ[bits[k - 1]]) * ease;
+      }
+      phase += 2 * Math.PI * hz / sr;
+      const env = Math.min(1, i / attack, (len - i) / release);
+      d[i] = 0.7 * env * Math.sin(phase);
+    }
+    return buf;
+  }
+
+  // -- the clap
+  function codeBits(seq, preamble = PREAMBLE){
+    const bits = [...preamble];
+    let ones = 0;
+    for (let i = SEQ_BITS - 1; i >= 0; i--) {
+      const b = (seq >> i) & 1;
+      bits.push(b);
+      ones += b;
+    }
+    bits.push(ones % 2);
+    return bits;
+  }
+
+  // -- Replay sound: this device's last take, played again (no flash) for a
+  // recorder that was too far away. Its time is logged on the take.
+  function lastOwnTake(){
+    const mine = marks.filter((m) => m.slate && m.source === (me.key || 'host'));
+    return mine.length ? mine.reduce((a, b) => (b.at >= a.at ? b : a)) : null;
+  }
+  async function replaySound(){
+    const m = lastOwnTake();
+    if (clapBusy || !m) return;
+    const ctx = ensureAudio();  // inside the tap: only a tap may bring iOS sound back
+    if (!ctx) { soundWarn = 'No sound: this browser has no Web Audio.'; renderNote(); return; }
+    clapBusy = true;
+    renderSlateFields();
+    // A replay is only sound, so with no sound there's nothing to log.
+    if (!(await soundReady(ctx))) {
+      clapBusy = false;
+      soundWarn = "No sound: the phone's sound didn't start in time. Replay again.";
+      renderNote();
+      renderSlateFields();
+      return;
+    }
+    const tPerf = performance.now() + LEAD_MS;
+    const atMs = Math.round(Date.now() + skewMs + LEAD_MS);
+    const speakerPerf = tPerf + (Number(slate.offsetMs) || 0);
+    let warn = '', when = null;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = makeCodeSound(ctx, codeBits(m.slate.seq, REPLAY_PREAMBLE));
+      src.connect(ctx.destination);
+      when = ctxTimeFor(ctx, speakerPerf);
+      if (when < ctx.currentTime) warn = 'The replay started late: replay it again.';
+      src.start(Math.max(ctx.currentTime, when));
+    } catch (err) {
+      warn = `No sound: ${err.message}`;
+    }
+    m.slate.replays = [...(m.slate.replays || []), atMs];
+    saveLocal();
+    renderLog();
+    // A take still on its way to the host carries its replays with it.
+    if (SHARED && m.id) {
+      api('POST', `/api/marks/${m.id}/replay`, { at: atMs })
+        .catch((err) => toast(err.status ? err.message : 'Replay not logged: no connection to the host.'));
+    }
+    setTimeout(() => {
+      clapBusy = false;
+      if (!warn && when !== null && soundSlipped(ctx, speakerPerf, when, m.slate.fps)) {
+        warn = 'The replay sound was interrupted, so it may be out of step: replay it again.';
+      }
+      slateLast = `Replayed ${takeLabel(m.slate)}${cams > 1 ? ` cam ${m.slate.cam}` : ''} at ${tcText(tcAt(atMs, m.slate.fps))}  (code ${m.slate.seq})`;
+      soundWarn = warn;
+      renderNote();
+      renderSlateFields();
+    }, LEAD_MS + (PREAMBLE.length + SEQ_BITS + 1) * UNIT_MS);
+  }
+
+  let clapBusy = false;
+  let heldSlate = null;  // the take being slated, shown until its code ends
+  async function clap(){
+    if (clapBusy || !can('add')) return;
+    clapBusy = true;
+    $('slClap').disabled = true;
+    const ctx = ensureAudio();  // inside the tap: only a tap may bring iOS sound back
+    const s = { ...slate };
+    heldSlate = s;
+
+    // Wait for the sound before working out the clap, so the flash, the
+    // sound and the logged clap time still land together. Only the first
+    // Mark after a pause (the phone slept) waits; then the clap comes a
+    // moment after the press, and the log has the moment it came.
+    let thisWarn = '';
+    let withSound = !s.mos && !!ctx;
+    if (withSound && soundLive(ctx) !== true) {
+      const before = slateLast;
+      slateLast = 'Waiting for the sound…';
+      soundWarn = '';  // the last take's, not this one's
+      renderNote();
+      withSound = await soundReady(ctx);
+      slateLast = before;
+      renderNote();
+      if (!withSound) thisWarn = "No sound on this take: the phone's sound didn't start in time. The flash still marks it; Mark again for sound.";
+    }
+
+    const seq = nextSeq();
+    const bits = codeBits(seq);
+    const tPerf = performance.now() + LEAD_MS;
+    const atMs = Math.round(Date.now() + skewMs + LEAD_MS);
+    const tc = tcText(tcAt(atMs, s.fps));
+    const speakerPerf = tPerf + (Number(s.offsetMs) || 0);
+    let when = null;
+
+    if (s.mos) {
+      // MOS: picture only.
+    } else if (!ctx) {
+      thisWarn = 'No sound: this browser has no Web Audio.';
+    } else if (withSound) {
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = makeCodeSound(ctx, bits);
+        src.connect(ctx.destination);
+        when = ctxTimeFor(ctx, speakerPerf);
+        if (when < ctx.currentTime) thisWarn = 'Sound started late, so this take may be out of sync: try again.';
+        src.start(Math.max(ctx.currentTime, when));
+      } catch (err) {
+        thisWarn = `No sound: ${err.message}`;
+      }
+    }
+
+    const m = {
+      id: SHARED ? null : uid(), clientId: uid(), at: atMs, time: wallText(atMs), comment: '',
+      source: me.key || 'host',
+      slate: {
+        prod: s.prod, director: s.director || '', roll: rollFor(s.cam), operator: opFor(s.cam), scene: s.scene, shot: s.shot || '', take: s.take, cam: s.cam, fps: s.fps,
+        intExt: s.intExt, dayNight: s.dayNight, mos: !!s.mos, seq, tc, good: false,
+      },
+    };
+    marks.push(m);
+    sortMarks();
+    if (SHARED) {
+      // Queued like any mark; the host counts the take on when it arrives.
+      Object.assign(m, { pending: true, pressedAt: Date.now() });
+      usedSeqs.add(seq);
+      lastSeq = seq;
+      outbox.push(m);
+      flush();
+    } else {
+      saveLocal();
+      slate.seq = seq;
+      saveSlate();
+    }
+    renderLog();
+
+    // The code: the slate inverts block by block, with the clap time frozen
+    // on screen from the sync point to the end of the code.
+    const slateEl = $('slate');
+    const codeEnd = tPerf + bits.length * UNIT_MS;
+    freeze = { from: tPerf, until: codeEnd, text: tc };
+    const step = () => {
+      const i = Math.floor((performance.now() - tPerf) / UNIT_MS);
+      if (i >= bits.length) {
+        slateEl.classList.remove('coding', 'on');
+        afterCode();
+        return;
+      }
+      if (i >= 0) {
+        slateEl.classList.add('coding');
+        slateEl.classList.toggle('on', !!bits[i]);
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+
+    // Move on to the next take, unless Advance take is off or other cameras
+    // of the set still need slating for this take. After the last camera of
+    // a set, the slate goes back to camera A for the next take.
+    function afterCode(){
+      heldSlate = null;
+      if (s.autoTake === false || !endsTake(s.cam)) {
+        // the take stays as it is
+      } else if (!SHARED) setSlate('take', s.take + 1);
+      // Shared: show the next take now; the host's count follows (and wins).
+      else if (slate.scene === s.scene && (slate.shot || '') === (s.shot || '') && slate.take <= s.take) {
+        slate.take = s.take + 1;
+        renderSlateFields();
+      }
+      const letters = camLetters();
+      if (cams > 1 && String(s.cam || '').trim().toUpperCase() === letters[letters.length - 1]) {
+        setSlate('cam', letters[0]);
+      }
+      slateLast = `Logged ${takeLabel(s)}${cams > 1 ? ` cam ${s.cam}` : ''} at ${tc}  (code ${seq}${s.mos ? ', MOS' : ''})`;
+      if (!thisWarn && when !== null && soundSlipped(ctx, speakerPerf, when, s.fps)) {
+        thisWarn = 'The sound was interrupted on this take, so it may be out of sync: Mark again.';
+      }
+      soundWarn = thisWarn;
+      renderNote();
+      clapBusy = false;
+      renderSlateFields();
+    }
+  }
+
+  // ---- names
+  function guessName(){
+    const ua = navigator.userAgent;
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/iPad/.test(ua)) return 'iPad';
+    if (/Android/.test(ua)) return 'Android';
+    if (/Macintosh/.test(ua)) return 'Mac';
+    if (/Windows/.test(ua)) return 'Windows PC';
+    return 'Device';
+  }
+
+  // Resolves with the chosen name. On first visit there's no Cancel.
+  function askName(current, firstTime){
+    return new Promise((resolve) => {
+      const dlg = $('nameDialog');
+      const input = $('nameInput');
+      input.value = current;
+      $('nameCancel').hidden = firstTime;
+      const done = (name) => {
+        dlg.removeEventListener('close', onClose);
+        dlg.removeEventListener('cancel', onCancel);
+        resolve(name);
+      };
+      const onCancel = (e) => { if (firstTime) e.preventDefault(); };
+      const onClose = () => {
+        const name = input.value.trim();
+        done(dlg.returnValue === 'save' ? (name || current) : null);
+      };
+      dlg.returnValue = '';
+      dlg.addEventListener('cancel', onCancel);
+      dlg.addEventListener('close', onClose);
+      dlg.showModal();
+      input.select();
+    });
+  }
+  $('nameForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    $('nameDialog').close('save');
+  });
+  $('nameCancel').addEventListener('click', () => $('nameDialog').close('cancel'));
+
+  $('nameChip').addEventListener('click', async () => {
+    if (removedByHost) return;
+    const name = await askName(me.name, false);
+    if (!name || name === me.name) return;
+    try {
+      me = await api('POST', '/api/hello', { deviceId, name });
+      if (!me.isHost) store.set('ts.name', me.name);
+      applyPermissions();
+    } catch (err) {
+      toast(err.status ? err.message : 'Not renamed: no connection to the host.');
+    }
+  });
+
+  // ---- connection to the host
+  async function api(method, path, body){
+    let res;
+    try {
+      res = await fetch(path, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'X-Device-Id': deviceId },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new Error('No connection to the host.');  // no status: retryable
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `Host replied ${res.status}.`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  // Connection state colors the name chip's border; anything but connected also says so.
+  let statusNow = 'reconnecting';
+  function setStatus(state){
+    statusNow = state;
+    const chip = $('nameChip');
+    chip.classList.remove('online', 'reconnecting', 'offline');
+    chip.classList.add(state);
+    const text = { online: '', reconnecting: 'Reconnecting…', offline: 'Offline' }[state];
+    $('statusText').textContent = text;
+    $('statusText').hidden = !text;
+    const status = { online: 'Connected to the host', reconnecting: 'Reconnecting to the host', offline: 'Not connected' }[state];
+    const clock = skewErrMs == null ? ''
+      : ` Clock matched to the host's within ${Math.max(1, Math.ceil(skewErrMs))} ms.`;
+    chip.title = `${status}.${clock} Click to change your name.`;
+  }
+
+  const handlers = {
+    snapshot(data){
+      syncClock(data);
+      devices = data.devices;
+      me = data.you;
+      const confirmed = new Set(data.marks.map(markKey));
+      const editing = marks.find(isEditing);
+      marks = data.marks.concat(outbox.filter((m) => !confirmed.has(markKey(m))));
+      if (editing) {
+        const m = marks.find((x) => markKey(x) === markKey(editing));
+        if (m) m.comment = editing.comment;
+      }
+      sortMarks();
+      forgetSentSeqs();
+      applyServerSlate(data.slate);
+      applyMode({ slateMode: data.slateMode, slateLocked: data.slateLocked, cams: data.cams });
+      askForSeqs();
+    },
+    slate: applyServerSlate,
+    mode(m){ applyMode(m); },
+    'mark-added'(m){ upsertMark(m); renderLog(); renderDevices(); },
+    'mark-updated'(m){ upsertMark(m); renderLog(); },
+    'mark-removed'({ id }){
+      marks = marks.filter((m) => m.id !== id);
+      renderLog();
+      renderDevices();
+    },
+    reset(){
+      marks = marks.filter((m) => m.pending);
+      forgetLastClap();  // the host hands out fresh codes from 1 (a "you" event)
+      renderLog();
+      renderDevices();
+    },
+    devices(list){ devices = list; renderLog(); renderDevices(); },
+    you(data){ me = data; forgetSentSeqs(); applyPermissions(); askForSeqs(); },
+    removed(){
+      removedByHost = true;
+      events.close();
+      outbox = [];
+      marks = marks.filter((m) => !m.pending);
+      me = { key: '', name: me.name, permission: 'blocked', isHost: false };
+      setStatus('offline');
+      applyPermissions();
+    },
+    time: syncClock,
+  };
+
+  let events;
+  function connect(){
+    if (events) events.close();
+    events = new EventSource(`/api/events?device=${encodeURIComponent(deviceId)}`);
+    Object.entries(handlers).forEach(([name, fn]) => {
+      events.addEventListener(name, (e) => fn(JSON.parse(e.data)));
+    });
+    events.onopen = () => { setStatus('online'); flush(); measureClock(); };
+    events.onerror = () => {
+      if (removedByHost) return;
+      if (events.readyState === EventSource.CLOSED) {
+        // The host refused (e.g. its session was cleared): register again.
+        setStatus('offline');
+        setTimeout(() => join().catch(() => {}), 3000);
+      } else {
+        setStatus('reconnecting');
+      }
+    };
+  }
+
+  async function join(){
+    if (!me.isHost) me = await api('POST', '/api/hello', { deviceId, name: store.get('ts.name', '') });
+    connect();
+  }
+
+  async function startShared(){
+    $('me').hidden = false;
+    setStatus('reconnecting');
+    deviceId = store.get('ts.deviceId', '');
+    if (!deviceId) { deviceId = uid() + uid(); store.set('ts.deviceId', deviceId); }
+
+    let info;
+    for (;;) {
+      try {
+        info = await api('GET', '/api/info');
+      } catch (err) {
+        if (err.status) { goLocal(); return; }  // a web server answered, but not server.py
+        setStatus('offline');
+        await new Promise((r) => setTimeout(r, 3000));
+        continue;
+      }
+      if (typeof info.isHost !== 'boolean') { goLocal(); return; }  // e.g. a page served for every path
+      break;
+    }
+    me.isHost = info.isHost;
+    if (info.isHost) {
+      showJoin(info.lanUrl);
+    } else if (!store.get('ts.name', '')) {
+      store.set('ts.name', await askName(guessName(), true));
+    }
+    for (;;) {
+      try { await join(); break; }
+      catch { setStatus('offline'); await new Promise((r) => setTimeout(r, 3000)); }
+    }
+  }
+
+  // No Heliograph host behind this page: work like the opened file does.
+  function goLocal(){
+    SHARED = false;
+    me = { key: 'host', name: 'Host', permission: 'full', isHost: true };
+    $('me').hidden = true;
+    loadLocal();
+    slate = loadSlate();
+    slateMode = !!store.get('ts.slateMode', false);
+    cams = Math.max(1, Math.min(8, Number(store.get('ts.cams', 1)) || 1));
+    applyPermissions();
+  }
+
+  if (!SHARED) loadLocal();
+  applyPermissions();
+  renderSlateFields();
+  if (SHARED) startShared();
+</script>
+</body>
+</html>
