@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Take Log — Heliograph</title>
+<title>Heliograph</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;500;600;700&display=swap');
 
@@ -2350,7 +2350,7 @@
     });
     $('sMos').checked = !!slate.mos;
     $('sAutoTake').checked = slate.autoTake === true;
-    document.title = `Take Log — ${productionName()}`;
+    document.title = productionName();
     // While a take's code plays, the slate keeps showing that take: the next
     // one appears only once it's slated.
     const v = heldSlate || slate;
